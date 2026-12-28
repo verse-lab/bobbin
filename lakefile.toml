@@ -1,0 +1,24 @@
+name = "Lace"
+version = "0.1.0"
+defaultTargets = ["Lace"]
+testDriver = "LaceTest"
+
+[[require]]
+name = "batteries"
+git = "https://github.com/leanprover-community/batteries"
+rev = "v4.36.0"
+
+[[require]]
+name = "VerifiedHAMT"
+git = "https://github.com/verse-lab/VerifiedHAMT.git"
+rev = "d70e672ab25429ae28c334823d5aa947b740cf5a"
+
+[[lean_lib]]
+name = "Lace"
+globs = ["Lace.*"]
+platformIndependent = true
+
+# Unlike `Lace`, the tests run code while they are elaborated.
+[[lean_lib]]
+name = "LaceTest"
+globs = ["LaceTest.+"]
