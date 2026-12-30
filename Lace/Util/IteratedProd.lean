@@ -97,9 +97,9 @@ theorem IteratedProd.subtypesToList_foldl_eq_list_foldl {α : Type u} {β : Type
     simp [IteratedProd.foldl, IteratedProd.foldr, subtypesToList, ← h]
     grind
 
-/-- A thin wrapper around `MonadTaskSpawn.spawn` to produce an `IteratedProd` of `Task`s. -/
+/-- A thin wrapper around `MonadTaskSpawn.spawn` to produce an `IteratedProd` of started tasks. -/
 def IteratedProd.taskSplit {β : α → Type} [Monad m] [MonadTaskSpawn m]
-  (as : List α) (f : (a : α) → a ∈ as → m (β a)) : m (IteratedProd <| as.map fun a => (Task (m <| β a))) := do
+  (as : List α) (f : (a : α) → a ∈ as → m (β a)) : m (IteratedProd <| as.map fun a => MonadTaskSpawn.Handle m (β a)) := do
   IteratedProd.ofListMWithMem (as := as) fun subArr h_subArr_in => MonadTaskSpawn.spawn fun () => f subArr h_subArr_in
 
 end Lace

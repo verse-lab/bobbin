@@ -439,11 +439,11 @@ def breadthFirstSearchParallel.loop {m : Type → Type}
       -- reference to its chunk and frees it. The cast does nothing at run time.
       let preds := splitLists.map fun a item => item ∈ a
       let tasks : IteratedProd (preds.map fun P =>
-          Task (m (LawfulMapReduceSearchContextLocal sys globalSeen P))) := by
+          MonadTaskSpawn.Handle m (LawfulMapReduceSearchContextLocal sys globalSeen P)) := by
         simp only [preds, List.map_map] ; exact tasks
       let results ← IteratedProd.mapM (as := preds)
         (T₂ := (fun P => LawfulMapReduceSearchContextLocal sys globalSeen P))
-        Task.get tasks
+        MonadTaskSpawn.await tasks
       -- CHECK Ideally, `tovisit` should not be involved in any computational part from this point on
       -- Reduce step
       let mctxValForMerge : MapReduceSearchContextMain σ κ σₕ ν T Shard parallelCfg.numShards :=

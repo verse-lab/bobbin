@@ -49,7 +49,9 @@ info: 'PureSearch.parallel' depends on axioms: [propext, Classical.choice, Quot.
 
 /-- Runs every worker at once, one after the other: they all see and change the same state. -/
 instance : MonadTaskSpawn (StateT Nat Option) where
-  spawn act := do return .pure (pure (← act ()))
+  Handle α := α
+  spawn act := act ()
+  await := pure
 
 /-- Keeps the depth that the search reported last. -/
 @[instance_reducible]
@@ -79,13 +81,13 @@ example {m : Type → Type} [Monad m] [MonadLiftT IO m] :
 /-! ### The workers -/
 
 -- Waiting for a worker that failed fails in the same way.
-example : (do (← MonadTaskSpawn.spawn fun () => (none : Option Nat)).get) = none := rfl
+example : (do MonadTaskSpawn.await (← MonadTaskSpawn.spawn fun () => (none : Option Nat))) = none := rfl
 
 /-- info: a worker failed -/
 #guard_msgs in
 #eval show IO Unit from do
   let task ← MonadTaskSpawn.spawn (m := IO) (α := Nat) fun () => throw (.otherError 7 "a worker failed")
-  try discard task.get
+  try discard (MonadTaskSpawn.await task)
   catch
     | .otherError 7 details => IO.println details
     | e => throw e
