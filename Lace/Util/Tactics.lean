@@ -3,6 +3,9 @@ module
 /-
 The introv elaborator is adapted from Mathlib.Tactic.Basic (Apache 2.0).
 Copyright (c) 2018 Gabriel Ebner.
+
+The whnf tactic is adapted from Mathlib.Tactic.DefEqTransformations (Apache 2.0).
+Copyright (c) 2023 Kyle Miller.
 -/
 public meta import Batteries
 public meta import Lace.Util.SplitIfs
