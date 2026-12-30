@@ -22,3 +22,9 @@ platformIndependent = true
 [[lean_lib]]
 name = "LaceTest"
 globs = ["LaceTest.+"]
+
+# A test whose machine code Lean loads when another test imports it. Lake takes a module from the
+# last library that has it, so this has to come after `LaceTest`.
+[[lean_lib]]
+name = "LaceTest.SafetyProof.FilterLock"
+precompileLibrary = true
