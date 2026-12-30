@@ -12,6 +12,14 @@ namespace Lace
 class StateView (FullState View : Type) where
   view : FullState → View
 
+/-- A state view with lawful equality and hashing on the view type. Lean can synthesize the
+instance from its component instances.
+
+To use the full state as its fingerprint, supply a
+`StateView σ σ` with `view := id` when the equality and hashing instances are already available.
+
+If another fingerprint instance takes precedence, use `StateFingerprint.mk` to assemble the
+component instances explicitly. -/
 class abbrev StateFingerprint (FullState View : Type)
   := BEq View, LawfulBEq View, Hashable View, LawfulHashable View, StateView FullState View
 
