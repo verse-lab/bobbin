@@ -254,7 +254,7 @@ def processWorkQueue
 /-- Main worker entry point. Creates a neutral context and processes the work queue.
     This function is called by each parallel task. -/
 def bfsBigStep
-  [Monad m] [MonadLiftT BaseIO m] [MonadLiftT IO m]
+  [Monad m]
   (sys : System σ κ ν)
   (globalSeen : MapReduceGlobalSeen σₕ Shard numShards)
   (completedDepth : Nat)

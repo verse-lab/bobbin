@@ -10,7 +10,7 @@
 | `normal _` | No reachable state has a violation, if the fingerprint is injective on the reachable states. |
 | `cancelled`, `reachedDepthBound _ _` | None. |
 
-This covers the sequential and the parallel search, with any number of workers, any `MapShard` instance for the seen set, and any `Monitor`. The proof uses only Lean's standard axioms `propext`, `Classical.choice` and `Quot.sound` (see [Axioms.lean](../LaceTest/Axioms.lean)).
+This covers the sequential and the parallel search, with any number of workers, any `MapShard` instance for the seen set, any `Monitor`, and any `MonadTaskSpawn` instance for starting the workers. The proof uses only Lean's standard axioms `propext`, `Classical.choice` and `Quot.sound` (see [Axioms.lean](../LaceTest/Axioms.lean)).
 
 For the parallel search, the proof uses the invariants each worker establishes for its result and holds regardless of the order in which workers finish.
 

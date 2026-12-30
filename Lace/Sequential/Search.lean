@@ -270,11 +270,11 @@ def LawfulSequentialSearchContext.setCancelled
 /-- The search loop of `breadthFirstSearchSequential`, from `sctx`. It returns only once the search
 has finished, so the context it returns records why. -/
 def breadthFirstSearchSequential.loop {m : Type → Type}
-  [Monad m] [MonadLiftT BaseIO m] [MonadLiftT IO m]
+  [Monad m]
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
   (sys : System σ κ ν)
   (updateTimeInterval : Nat)
-  [monitor : Monitor κ]
+  [monitor : Monitor κ m]
   (sctx : LawfulSequentialSearchContext (fp := fp) sys)
   (lastUpdateTime : Nat) :
   m { sctx : LawfulSequentialSearchContext (fp := fp) sys // sctx.val.base.finished.isSome } := do
@@ -306,11 +306,11 @@ partial_fixpoint
 
 -- @[specialize]
 def breadthFirstSearchSequential {m : Type → Type}
-  [Monad m] [MonadLiftT BaseIO m] [MonadLiftT IO m]
+  [Monad m]
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
   (sys : System σ κ ν)
   (updateTimeInterval : Nat)
-  [monitor : Monitor κ] :
+  [monitor : Monitor κ m] :
   m { sctx : LawfulSequentialSearchContext (fp := fp) sys // sctx.val.base.finished.isSome } := do
   let res ← breadthFirstSearchSequential.loop (fp := fp) sys updateTimeInterval
     (Subtype.mk (SequentialSearchContext.initial sys) (SequentialSearchContext.initial_invs sys)) 0

@@ -385,11 +385,11 @@ def LawfulMapReduceSearchContextMain.setCancelled
 /-- The search loop of `breadthFirstSearchParallel`, from `mctx`. It returns only once the search
 has finished, so the context it returns records why. -/
 def breadthFirstSearchParallel.loop {m : Type → Type}
-  [Monad m] [MonadLiftT BaseIO m] [MonadLiftT IO m]
+  [Monad m] [MonadTaskSpawn m]
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
   (sys : System σ κ ν)
   (parallelCfg : ParallelConfig)
-  [monitor : Monitor κ]
+  [monitor : Monitor κ m]
   (mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := parallelCfg.numShards) sys)
   (lastUpdateTime : Nat) :
   m { mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := parallelCfg.numShards)
@@ -439,11 +439,11 @@ def breadthFirstSearchParallel.loop {m : Type → Type}
       -- reference to its chunk and frees it. The cast does nothing at run time.
       let preds := splitLists.map fun a item => item ∈ a
       let tasks : IteratedProd (preds.map fun P =>
-          Task (Except IO.Error (LawfulMapReduceSearchContextLocal sys globalSeen P))) := by
+          Task (m (LawfulMapReduceSearchContextLocal sys globalSeen P))) := by
         simp only [preds, List.map_map] ; exact tasks
       let results ← IteratedProd.mapM (as := preds)
         (T₂ := (fun P => LawfulMapReduceSearchContextLocal sys globalSeen P))
-        (fun task => IO.ofExcept task.get) tasks
+        Task.get tasks
       -- CHECK Ideally, `tovisit` should not be involved in any computational part from this point on
       -- Reduce step
       let mctxValForMerge : MapReduceSearchContextMain σ κ σₕ ν T Shard parallelCfg.numShards :=
@@ -473,11 +473,11 @@ def breadthFirstSearchParallel.loop {m : Type → Type}
 partial_fixpoint
 
 def breadthFirstSearchParallel {m : Type → Type}
-  [Monad m] [MonadLiftT BaseIO m] [MonadLiftT IO m]
+  [Monad m] [MonadTaskSpawn m]
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
   (sys : System σ κ ν)
   (parallelCfg : ParallelConfig)
-  [monitor : Monitor κ] :
+  [monitor : Monitor κ m] :
   m { mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := parallelCfg.numShards)
         sys // mctx.val.base.finished.isSome } := do
   let res ← breadthFirstSearchParallel.loop (fp := fp) sys parallelCfg

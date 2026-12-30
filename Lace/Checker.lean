@@ -13,6 +13,8 @@ namespace Lace
 This module provides the main entry point for model checking, dispatching to
 either the sequential or parallel implementation based on configuration. -/
 
+-- NOTE: In `IO`, `Runtime.hold keep` after `act` would do the same. But it is a `BaseIO` action, so
+-- `findReachableThen` would need `MonadLiftT BaseIO m`, and there is no such instance for `Option`.
 /-- Run `act`, and only then let go of `keep`, which is part of the result. If inlined, the caller
 would take the pair apart right away and release `keep` before `act` runs; a function that just
 ignored `keep` would not work either, since the compiler drops unused parameters. -/
@@ -22,21 +24,26 @@ ignored `keep` would not work either, since the compiler drops unused parameters
   pure (a, keep)
 
 variable {σ κ σₕ ν α : Type} {m : Type → Type}
-  [Monad m] [MonadLiftT BaseIO m] [MonadLiftT IO m]
-  -- The search loops are defined by `partial_fixpoint`, which needs these; `IO` has them
+  [Monad m] [MonadTaskSpawn m]
+  -- The search loops are defined by `partial_fixpoint`, which needs these; `IO` and `Option`
+  -- have them, `Id` does not
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
   {T : Type → Type} [LabelTable κ T]
   (sys : System σ κ ν)
   [fp : StateFingerprint σ σₕ] {ShardOf : Type → Type} [Membership σₕ (ShardOf (LogEntry σₕ))]
   [MapShard σₕ (LogEntry σₕ) (ShardOf (LogEntry σₕ))]
   (parallelCfg : Option ParallelConfig)
-  [monitor : Monitor κ]
+  [monitor : Monitor κ m]
 
 /-- Search `sys`, then call `finish` with the result and its proof while the search's seen set and
 trace log are still referenced. They are released only after `finish` returns.
 The caller picks the fingerprint type `σₕ` and its `StateFingerprint` instance, and the
 map type of the shards of the parallel search's seen set, which also holds its log, as a function
-`ShardOf` of the type of the values. Traces are recovered in `sys`, from the log of the search. -/
+`ShardOf` of the type of the values. Traces are recovered in `sys`, from the log of the search.
+
+In the monad `Option` the search is a pure function, whose value is `none` if it never ends. It
+should not be a constant of a compiled program, which would compute it before `main`, on one
+thread. -/
 def findReachableThen (finish : (result : Result σ κ σₕ ν) → ResultSound sys result → m α) : m α := do
   match parallelCfg with
   | some cfg => do
