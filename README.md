@@ -26,6 +26,8 @@ def counter : System Nat Unit String where
   fun result _proof => IO.println (repr result)
 ```
 
+[docs/integration-guide.md](docs/integration-guide.md) explains how to build a model checker for your own language on top of Lace.
+
 `lake build` builds the library, and `lake test` runs the tests.
 
 ## Lace and Veil
