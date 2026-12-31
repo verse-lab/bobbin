@@ -54,7 +54,7 @@ If `σ` is `Nat` itself, then `σₕ := Nat` selects the hash. Add `(fp := .mk)`
 
 The numbers here are from small synthetic models on an Apple M4 Pro, most of them with a million states. Measure your own.
 
-- **Compile the search for your types.** Lean specializes the search where its types become concrete. Put a function that calls it with concrete types into an executable, or into a library with `precompileLibrary = true`. Otherwise `#eval` interprets the search, which was 20 to 170 times slower.
+- **Compile the search for your types.** Lean specializes the search where its types become concrete. Put a function that calls it with concrete types into an executable, or into a library with `precompileLibrary = true`. Otherwise `#eval` interprets the search, which was 20 to 170 times slower. Do not mark that function `@[specialize]`: Lean then leaves the specialization to its callers, and they do it only if the function has an instance or function parameter. Without one, the search stays generic, and [Lean does not warn you](https://github.com/leanprover/lean4/issues/17700). That was two to three times slower, and in `IO` the sequential search ran out of stack between 500 000 and a million states.
 - **For one thread, use the sequential search.** A parallel search with one worker took twice as long.
 - **If more workers make it slower, mark the model as persistent.** If you read the model at run time, `expand` keeps a reference to it. So all workers share the model, and they slow each other down when they update its reference counts. The sequential search took 1.0 s, and 8 workers took 2.4 s. With this line before you build the `System`, they took 0.7 s:
 
