@@ -112,7 +112,8 @@ theorem breadthFirstSearchParallel.loop_eq_some
           Option.bind_eq_bind, Option.bind_some]
         refine exists_bind_eq_some checkCancellationWithoutPeriodicUpdate_default fun newtime? h_nc => ?_
         have h_next := isConclusive_of_foundViolation
-          (MapReduceSearchContextMain.mergeWithLocalOnes_finished_violation (by simpa using h_nf) results)
+          ((MapReduceSearchContextMain.mergeWithLocalOnes_finished_violation (by simpa using h_nf) results).imp_right
+            fun ⟨_, _, _, _, _, h, _⟩ => ⟨_, _, h⟩)
         cases newtime? with
         | searchCancelled => exact absurd rfl h_nc
         | noUpdate | updateTime => exact ih _ ⟨by simpa using h_ne, Nat.zero_add _⟩ h_next _

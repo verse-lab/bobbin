@@ -82,21 +82,12 @@ end Log
      currentFrontierDepth := completedDepth + 1,
      statesFound := 0 }, LabelTable.replicate (κ := κ) 0, Std.HashSet.emptyWithCapacity, []⟩
 
-theorem MapReduceSearchContextLocalInvariants.initial
+theorem MapReduceSearchContextLocal.initial_invs
   (sys : System σ κ ν)
   (globalSeen : MapReduceGlobalSeen σₕ Shard numShards) (completedDepth : Nat) :
-  MapReduceSearchContextLocalInvariants sys globalSeen (fun _ => False)
-    (MapReduceSearchContextLocal.initial (fp := fp) completedDepth) := by
-  simp [MapReduceSearchContextLocal.initial]
-  constructor ; on_goal 1=> constructor
-  all_goals (try solve | intros ; grind)
-
-theorem MapReduceSearchContextLocal.LogSound.initial
-  (sys : System σ κ ν)
-  (completedDepth : Nat) (rep : σₕ → Option σ) :
-  (MapReduceSearchContextLocal.initial (fp := fp) (κ := κ) (T := T) completedDepth).LogSound sys rep := by
-  constructor
-  all_goals simp [MapReduceSearchContextLocal.initial, TerminationSound]
+  (MapReduceSearchContextLocal.initial (fp := fp) completedDepth).Invariants
+    sys globalSeen none (fun _ => False) := by
+  constructor <;> simp [MapReduceSearchContextLocal.initial]
 
 variable {sys : System σ κ ν}
 
@@ -132,29 +123,23 @@ theorem MapReduceSearchContextMain.bfs_completeness [MapShard σₕ (LogEntry σ
   have h_closed := h.stable_closed ; rw [h_explore_all] at h_closed
   exact ShardedMapUSize.mem_iff_isSome_get?.mpr (h_closed.isSome_of_reachable h.log_invs h_view hs)
 
-theorem MapReduceSearchContextLocalInvariants.finished_change_visited_pred_in_invs
+/-- The invariants of a worker also hold for more visited items, provided that it has finished or that
+the new items are in transit. -/
+theorem MapReduceSearchContextLocal.Invariants.extend
   {globalSeen : MapReduceGlobalSeen σₕ Shard numShards}
+  {inTransit : Option (MapReduceQueueItem σₕ σ κ)}
   {p q : MapReduceQueueItem σₕ σ κ → Prop}
   {lctx : MapReduceSearchContextLocal σ κ σₕ ν T}
-  (h_finished : lctx.base.hasFinished = true)
-  (lctx_invs : MapReduceSearchContextLocalInvariants sys globalSeen p lctx) :
-  MapReduceSearchContextLocalInvariants sys globalSeen q lctx := by
-  rcases lctx with ⟨ctx, gen, seen, q⟩ ; rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_finished_violation, h_dj, h_same_dom, h_succ_coll⟩ ; dsimp only at *
-  simp [BaseSearchContext.hasFinished] at h_finished
-  constructor ; on_goal 1=> constructor
-  all_goals dsimp only ; try solve | assumption | grind
-
-theorem MapReduceSearchContextLocalInvariants.progress_by_one_state
-  {globalSeen : MapReduceGlobalSeen σₕ Shard numShards}
-  {p q : MapReduceQueueItem σₕ σ κ → Prop}
-  {lctx : MapReduceSearchContextLocal σ κ σₕ ν T} {curr : MapReduceQueueItem σₕ σ κ}
-  (lctx_invs : MapReduceSearchContextLocalInvariants sys globalSeen p lctx)
-  (h_no_violations : (sys.expand curr.state).violations = [])
-  (h : ∀ l v, (l, v) ∈ (sys.expand curr.state).succs → ((fp.view v) ∈ globalSeen ∨ (fp.view v) ∈ lctx.seen))
-  (hpq : ∀ item, q item ↔ p item ∨ item = curr) :
-  MapReduceSearchContextLocalInvariants sys globalSeen q lctx := by
-  rcases lctx with ⟨ctx, gen, seen, q⟩ ; rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_finished_violation, h_dj, h_same_dom, h_succ_coll⟩ ; dsimp only at *
-  constructor ; on_goal 1=> constructor
-  all_goals dsimp only ; try solve | assumption | grind
+  (h : lctx.Invariants sys globalSeen none p)
+  (h_le : ∀ item, p item → q item)
+  (h_new : lctx.base.finished = none → ∀ item, q item → p item ∨ item ∈ inTransit) :
+  lctx.Invariants sys globalSeen inTransit q :=
+  { h with
+    entries_sound := fun item hi => (h.entries_sound item hi).imp fun src h =>
+      h.imp fun _ h => h.imp fun _ h => h.imp_left (h_le src)
+    successor_collected := fun hf item hq hne =>
+      h.successor_collected hf item ((h_new hf item hq).resolve_right hne) (by simp)
+    termination_sound := h.termination_sound.imp_right fun h => h.imp fun item h =>
+      h.imp fun _ h => h.imp_left (h_le item) }
 
 end Lace

@@ -153,17 +153,6 @@ structure BaseSearchContext (σₕ ν : Type) where
   /-- Total number of post-states generated (before deduplication) -/
   statesFound : Nat
 
-structure SearchContextInvariants {σ κ σₕ ν : Type}
-  [fp : StateFingerprint σ σₕ]
-  (sys : System σ κ ν)
-  (inQueue : σₕ → σ → Prop)
-  (seen : σₕ → Prop) : Prop
-where
-  queue_sound        : ∀ x st, inQueue x st → sys.reachable st ∧ seen x ∧ x = fp.view st
-  /-- Every seen fingerprint comes from a reachable state. Unreachable states may
-      share its fingerprint even when the view is injective on reachable states. -/
-  visited_sound      : ∀ x, seen x → ∃ st, sys.reachable st ∧ x = fp.view st
-
 namespace BaseSearchContext
 
 variable {σ κ σₕ ν : Type}
@@ -191,10 +180,6 @@ def processState (fpSt : σₕ) (ex : Expansion κ σ ν) (ctx : BaseSearchConte
   match ex.violations with
   | v :: _ => ({ ctx with finished := some (.foundViolation fpSt v) }, none)
   | [] => (ctx, some ex.succs)
-
-theorem processState_snd (fpSt : σₕ) (ex : Expansion κ σ ν) (ctx : BaseSearchContext σₕ ν) :
-    ∀ succs, (ctx.processState fpSt ex).2 = some succs → succs = ex.succs := by
-  unfold processState ; grind
 
 end BaseSearchContext
 

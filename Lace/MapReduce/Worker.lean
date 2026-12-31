@@ -77,40 +77,8 @@ variable {sys : System σ κ ν}
   {lctx : MapReduceSearchContextLocal σ κ σₕ ν T}
   {globalSeen : MapReduceGlobalSeen σₕ Shard numShards}
 
-theorem MapReduceSearchContextLocalInvariants.processSuccessors_preserves_invs
-  {p : MapReduceQueueItem σₕ σ κ → Prop}
-  {fpSt} (start : Nat) (curr : σ) {succs}
-  (h_not_finished : lctx.base.finished = .none)
-  (h_reachable : sys.reachable curr)
-  (h_succs : ∀ (label : κ) (st : σ),
-    (label, st) ∈ succs ↔ (label, st) ∈ (sys.expand curr).succs)
-  (lctx_invs : MapReduceSearchContextLocalInvariants sys globalSeen p lctx) :
-  MapReduceSearchContextLocalInvariants sys globalSeen p
-    (lctx.processSuccessors globalSeen fpSt start succs) := by
-  unfold MapReduceSearchContextLocal.processSuccessors ; dsimp
-  -- need to attach some proofs
-  have htmp := List.unattach_attachWith (p := fun a => (a.1, a.2) ∈ (sys.expand curr).succs)
-    (l := succs) (H := by simp [← h_succs])
-  generalize succs.attachWith _ _ = succs' at htmp
-  rw [← htmp] ; clear htmp h_succs
-  induction succs' generalizing lctx start with
-  | nil => simp ; assumption
-  | cons x succs ih =>
-    rcases x with ⟨⟨label, postState⟩, h⟩ ; dsimp [List.foldlIdx] ; apply ih
-    · fun_cases MapReduceSearchContextLocal.tryExploreNeighbor <;> dsimp at h_not_finished <;> simp [h_not_finished]
-    · clear ih
-      fun_cases MapReduceSearchContextLocal.tryExploreNeighbor
-      on_goal 1=> cases lctx_invs ; constructor <;> assumption
-      -- enqueue case
-      rename_i ctx generated seen sq generated' fingerprint h_not_seen ; subst fingerprint
-      simp at h_not_seen h_not_finished
-      rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_finished_violation, h_dj, h_same_dom, h_succ_coll⟩ ; dsimp only at *
-      simp at h_q_sound
-      constructor ; on_goal 1=> constructor
-      all_goals dsimp only at * ; (try simp) ; grind
-
 omit sys in
-theorem MapReduceSearchContextLocalInvariants.processSuccessors_successors_collected
+theorem MapReduceSearchContextLocal.processSuccessors_successors_collected
   {fpSt start succs} :
   letI res := lctx.processSuccessors globalSeen fpSt start succs
   ∀ l v, (l, v) ∈ succs ∨ fp.view v ∈ globalSeen ∨ fp.view v ∈ lctx.seen →
@@ -124,73 +92,56 @@ theorem MapReduceSearchContextLocalInvariants.processSuccessors_successors_colle
     apply ih l v
     fun_cases MapReduceSearchContextLocal.tryExploreNeighbor <;> dsimp only at * <;> grind
 
-theorem MapReduceSearchContextLocalInvariants.processState_progress
-  {p : MapReduceQueueItem σₕ σ κ → Prop}
-  (item : MapReduceQueueItem σₕ σ κ)
-  (h_reachable : sys.reachable item.state)
-  (h_not_finished : lctx.base.finished = .none)
-  (lctx_invs : MapReduceSearchContextLocalInvariants sys globalSeen p lctx) :
-  MapReduceSearchContextLocalInvariants sys globalSeen (fun x => p x ∨ x = item)
-    (MapReduceSearchContextLocal.processState globalSeen item.fingerprint (sys.expand item.state) lctx) := by
-  rcases lctx with ⟨ctx, generated, seen, q⟩ ; rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_finished_violation, h_dj, h_succ_coll⟩ ; dsimp only at *
-
-  dsimp [MapReduceSearchContextLocal.processState]
-  fun_cases BaseSearchContext.processState item.fingerprint (sys.expand item.state) ctx
-  on_goal 1=>
-    -- a violation ends the search
-    dsimp ; constructor ; on_goal 1=> constructor
-    all_goals dsimp only at * ; try solve | assumption | grind
-  dsimp ; rw [h_not_finished]
-  -- normal case
-  apply MapReduceSearchContextLocalInvariants.progress_by_one_state (p := p) (curr := item)
-  · apply MapReduceSearchContextLocalInvariants.processSuccessors_preserves_invs
-    · rfl
-    · exact h_reachable
-    · introv ; rfl
-    · constructor ; on_goal 1=> constructor
-      all_goals dsimp only at * ; try solve | assumption | grind
-  · assumption
-  · introv ; intro h1
-    exact MapReduceSearchContextLocalInvariants.processSuccessors_successors_collected l v (.inl h1)
-  · simp
-
-/-! ### What a worker's results say -/
-
-theorem MapReduceSearchContextLocal.processSuccessors_log_sound {rep : σₕ → Option σ}
-  (hls : lctx.LogSound sys rep) {fpSt : σₕ} {curr : σ} (hrep : rep fpSt = some curr) :
-  (lctx.processSuccessors globalSeen fpSt 0 (sys.expand curr).succs).LogSound sys rep := by
-  unfold MapReduceSearchContextLocal.processSuccessors
+/-- Exploring the successors of the item in transit finishes with it, provided that its state has no violations. -/
+theorem MapReduceSearchContextLocal.processSuccessors_preserves_invs
+  {visited : MapReduceQueueItem σₕ σ κ → Prop} {item : MapReduceQueueItem σₕ σ κ}
+  (h_visited : visited item)
+  (h_no_violations : (sys.expand item.state).violations = [])
+  (h : lctx.Invariants sys globalSeen (some item) visited) :
+  (lctx.processSuccessors globalSeen item.fingerprint 0 (sys.expand item.state).succs).Invariants
+    sys globalSeen none visited := by
+  suffices h : (lctx.processSuccessors globalSeen item.fingerprint 0 (sys.expand item.state).succs).Invariants
+      sys globalSeen (some item) visited by
+    refine { h with successor_collected := fun hf it hit _ => ?_ }
+    by_cases heq : it = item
+    · subst it ; exact ⟨h_no_violations, fun l v h => processSuccessors_successors_collected l v (.inl h)⟩
+    · exact h.successor_collected hf it hit (by simpa using Ne.symm heq)
+  unfold processSuccessors
   rw [List.foldlIdx_eq_foldl_zipIdx, ← List.foldl_attach]
-  generalize (sys.expand curr).succs.zipIdx.attach = succs
+  generalize (sys.expand item.state).succs.zipIdx.attach = succs
   induction succs generalizing lctx with
-  | nil => exact hls
+  | nil => exact h
   | cons x succs ih =>
     rcases x with ⟨⟨⟨label, succ⟩, idx⟩, hmem⟩
     dsimp [List.foldl] ; apply ih
-    fun_cases MapReduceSearchContextLocal.tryExploreNeighbor
-    · rcases hls with ⟨hf, hent⟩ ; exact ⟨hf, hent⟩    -- `hls` is not affected by the changed fields
-    · rename_i ctx generated seen q generated' fingerprint _ ; subst fingerprint
-      rcases hls with ⟨hf, hent⟩
-      refine ⟨hf, ?_⟩
-      intro item hi ; rcases List.mem_cons.mp hi with rfl | hi
-      · exact ⟨fpSt, label, idx, curr, rfl, hrep, by grind [List.mem_zipIdx_iff_getElem?]⟩
-      · exact hent item hi
+    fun_cases tryExploreNeighbor
+    · exact { h with }    -- `h` is not affected by the changed field
+    · rename_i ctx generated seen q generated' fingerprint h_not_seen ; subst fingerprint
+      rcases h with ⟨h_entries, h_dj, h_same_dom, h_succ_coll, h_term⟩ ; dsimp only at *
+      simp at h_not_seen
+      refine ⟨fun it hi => ?_, ?_, ?_, ?_, h_term⟩
+      · rcases List.mem_cons.mp hi with rfl | hi
+        · exact ⟨item, label, idx, h_visited, by grind [List.mem_zipIdx_iff_getElem?], rfl⟩
+        · exact h_entries it hi
+      all_goals clear h_entries ih ; (try simp) ; grind
 
-theorem MapReduceSearchContextLocal.processState_log_sound {rep : σₕ → Option σ}
-  (hls : lctx.LogSound sys rep) {fpSt : σₕ} {curr : σ} (hrep : rep fpSt = some curr) :
-  (lctx.processState globalSeen fpSt (sys.expand curr)).LogSound sys rep := by
+/-- Processing the state of `item` makes it a visited one. -/
+theorem MapReduceSearchContextLocal.processState_preserves_invs
+  {visited : MapReduceQueueItem σₕ σ κ → Prop}
+  (item : MapReduceQueueItem σₕ σ κ)
+  (h : lctx.Invariants sys globalSeen none visited) :
+  (lctx.processState globalSeen item.fingerprint (sys.expand item.state)).Invariants
+    sys globalSeen none (fun x => visited x ∨ x = item) := by
+  replace h := h.extend (q := fun x => visited x ∨ x = item) (inTransit := some item) (fun _ => .inl)
+    (fun _ x hx => by simpa [eq_comm] using hx)
   rcases lctx with ⟨ctx, generated, seen, q⟩
-  rcases hls with ⟨hf, hent⟩ ; dsimp only at *
-  have hsound := BaseSearchContext.processState_sound sys (fpSt := fpSt) (curr := curr) ctx hrep hf
-  have hsnd := BaseSearchContext.processState_snd fpSt (sys.expand curr) ctx
-  unfold MapReduceSearchContextLocal.processState ; dsimp only
-  generalize ctx.processState fpSt (sys.expand curr) = pr at hsound hsnd ⊢
-  rcases pr with ⟨ctx', outcomesOpt⟩
-  dsimp only at *
-  rcases outcomesOpt with _ | succs
-  · exact ⟨hsound, hent⟩
-  · obtain rfl := hsnd _ rfl
-    exact processSuccessors_log_sound ⟨hsound, hent⟩ hrep
+  dsimp only [processState]
+  fun_cases BaseSearchContext.processState item.fingerprint (sys.expand item.state) ctx
+  · -- a violation ends the search
+    exact { h with
+      successor_collected := nofun
+      termination_sound := .inr ⟨item, _, .inr rfl, rfl, by simp [*]⟩ }
+  · exact processSuccessors_preserves_invs (.inr rfl) ‹_› { h with }
 
 end
 
@@ -205,19 +156,7 @@ private theorem processWorkQueue.subproof2 {α : Type u}
   {p q : α → Prop} {a : α} {l : List α}
   (h : ∀ x, q x ↔ p x ∨ x ∈ a :: l) : ∀ x, q x ↔ (p x ∨ x = a) ∨ x ∈ l := by grind
 
-private theorem processWorkQueue.subproof3
-  {α : Type u}
-  {a : Option α} : (¬ a.isSome = true) → a = none := by simp
-
-private theorem processWorkQueue.subproof4 {α : Type u}
-  {p : α → Prop} {a : α} {l : List α}
-  (h : ∀ x ∈ a :: l, p x) : ∀ x ∈ l, p x := by grind
-
-private theorem processWorkQueue.subproof5 {α : Type u}
-  {p : α → Prop} {a : α} {l : List α}
-  (h : ∀ x ∈ a :: l, p x) : p a := by grind
-
-private theorem processWorkQueue.subproof6 {α : Type u} {l : List α} :
+private theorem processWorkQueue.subproof3 {α : Type u} {l : List α} :
   ∀ x, x ∈ l ↔ False ∨ x ∈ l := by grind
 
 -- NOTE: A different way to reason about this is to use a subtype like
@@ -229,7 +168,6 @@ def processWorkQueue
   {globalSeen : MapReduceGlobalSeen σₕ Shard numShards}
   (queue : List (MapReduceQueueItem σₕ σ κ))
   {p q : MapReduceQueueItem σₕ σ κ → Prop} (h : ∀ x, q x ↔ p x ∨ x ∈ queue)
-  (h_inqueue_reachable : ∀ item ∈ queue, sys.reachable item.state)
   (lctx : LawfulMapReduceSearchContextLocal (κ := κ) sys globalSeen p) :
     LawfulMapReduceSearchContextLocal (κ := κ) sys globalSeen q :=
   let ⟨v, hl⟩ := lctx
@@ -237,19 +175,14 @@ def processWorkQueue
   | [] => ⟨v, by simpa [← processWorkQueue.subproof1 h] using hl⟩
   | item :: rest =>
     if h_finished : v.hasFinished
-    then ⟨v, hl.1.finished_change_visited_pred_in_invs h_finished,
-      fun rep hrep => hl.2 rep fun c hc => hrep c ((h c).mpr (.inl hc))⟩
+    then ⟨v, hl.extend (fun x hx => (h x).mpr (.inl hx)) fun hf => by
+      simp [MapReduceSearchContextLocal.hasFinished, BaseSearchContext.hasFinished, hf] at h_finished⟩
     else
       let v' := v.processState globalSeen item.fingerprint (sys.expand item.state)
       -- CHECK Is this proper tail-recursive?
       processWorkQueue rest
         (by exact processWorkQueue.subproof2 h)
-        (by exact processWorkQueue.subproof4 h_inqueue_reachable)
-        <| Subtype.mk v' ⟨hl.1.processState_progress item
-          (by exact processWorkQueue.subproof5 (α := MapReduceQueueItem σₕ σ κ) h_inqueue_reachable)
-          (by exact processWorkQueue.subproof3 h_finished),
-          fun rep hrep => MapReduceSearchContextLocal.processState_log_sound
-            (hl.2 rep fun c hc => hrep c (.inl hc)) (hrep item (.inr rfl))⟩
+        <| Subtype.mk v' (MapReduceSearchContextLocal.processState_preserves_invs item hl)
 
 /-- Main worker entry point. Creates a neutral context and processes the work queue.
     This function is called by each parallel task. -/
@@ -258,14 +191,12 @@ def bfsBigStep
   (sys : System σ κ ν)
   (globalSeen : MapReduceGlobalSeen σₕ Shard numShards)
   (completedDepth : Nat)
-  (queue : List (MapReduceQueueItem σₕ σ κ))
-  (h_inqueue_reachable : ∀ item ∈ queue, sys.reachable item.state) :
+  (queue : List (MapReduceQueueItem σₕ σ κ)) :
   m (LawfulMapReduceSearchContextLocal (κ := κ) sys globalSeen (· ∈ queue)) :=
   let lctx : LawfulMapReduceSearchContextLocal sys globalSeen (fun _ => False) :=
     ⟨MapReduceSearchContextLocal.initial completedDepth,
-      MapReduceSearchContextLocalInvariants.initial sys globalSeen completedDepth,
-      fun rep _ => MapReduceSearchContextLocal.LogSound.initial sys completedDepth rep⟩
-  let res := lctx.processWorkQueue queue (by exact processWorkQueue.subproof6) h_inqueue_reachable
+      MapReduceSearchContextLocal.initial_invs sys globalSeen completedDepth⟩
+  let res := lctx.processWorkQueue queue (by exact processWorkQueue.subproof3)
   pure res
 
 end LawfulMapReduceSearchContextLocal

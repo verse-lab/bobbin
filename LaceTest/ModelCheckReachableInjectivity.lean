@@ -53,6 +53,17 @@ abbrev Stats := LabelHashMap Unit
 def initial : SequentialSearchContext State Unit Bool Empty Stats :=
   SequentialSearchContext.initial sys
 
+structure SearchContextInvariants {σ κ σₕ ν : Type}
+  [fp : StateFingerprint σ σₕ]
+  (sys : System σ κ ν)
+  (inQueue : σₕ → σ → Prop)
+  (seen : σₕ → Prop) : Prop
+where
+  queue_sound        : ∀ x st, inQueue x st → sys.reachable st ∧ seen x ∧ x = fp.view st
+  /-- Every seen fingerprint comes from a reachable state. Unreachable states may
+      share its fingerprint even when the view is injective on reachable states. -/
+  visited_sound      : ∀ x, seen x → ∃ st, sys.reachable st ∧ x = fp.view st
+
 -- Queue and log soundness follow from the representatives, even with fingerprint collisions.
 example {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
     {sys : System σ κ ν} {sctx : SequentialSearchContext σ κ σₕ ν T} {rep dep inTransit}
@@ -88,6 +99,24 @@ example {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σ
       exact ShardedMapUSize.mem_iff_isSome_get?.mp hx
     obtain ⟨s, hs⟩ := Option.isSome_iff_exists.mp hr
     exact ⟨s, h.log_invs.rep_reachable sys hs, (h.log_invs.rep_fp x s hs).symm⟩
+
+-- What a worker finds is sound in the same way, if the states that it processes are reachable.
+example {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
+    {Shard : Type} [Membership σₕ Shard] {numShards : PosUSize} {sys : System σ κ ν}
+    {globalSeen : MapReduceGlobalSeen σₕ Shard numShards} {lctx : MapReduceSearchContextLocal σ κ σₕ ν T}
+    {inTransit visited} (h : lctx.Invariants sys globalSeen inTransit visited)
+    (h_visited : ∀ item, visited item → sys.reachable item.state) :
+    SearchContextInvariants sys (fun x st => ∃ item ∈ lctx.queue, item.fingerprint = x ∧ item.state = st)
+      (fun x => ∃ item ∈ lctx.queue, item.fingerprint = x) := by
+  have hq : ∀ item ∈ lctx.queue, sys.reachable item.state ∧ item.fingerprint = fp.view item.state := by
+    intro item hi
+    obtain ⟨src, l, i, hsrc, hs, he⟩ := h.entries_sound item hi
+    exact ⟨.step _ _ (h_visited src hsrc) (List.mem_of_getElem? hs), congrArg (·.fingerprint) he⟩
+  constructor
+  · rintro _ _ ⟨item, hi, rfl, rfl⟩
+    exact ⟨(hq item hi).1, ⟨item, hi, rfl⟩, (hq item hi).2⟩
+  · rintro _ ⟨item, hi, rfl⟩
+    exact ⟨item.state, hq item hi⟩
 
 -- The unreachable state has a seen fingerprint, but is still unreachable.
 example : fingerprint.view State.unreachable ∈ initial.log := by

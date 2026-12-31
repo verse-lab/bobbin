@@ -115,7 +115,7 @@ theorem MapReduceSearchContextMain.initial_invs
 
 -- FIXME: Later make this update of `depth` a reusable definition
 
-/-- The merge of a round finishes the search only with a violation. -/
+/-- The merge of a round finishes the search only with a violation of a state that a worker has processed. -/
 theorem MapReduceSearchContextMain.mergeWithLocalOnes_finished_violation
   {sys : System σ κ ν}
   {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards}
@@ -125,15 +125,17 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_finished_violation
   let mctx' := MapReduceSearchContextMain.mergeWithLocalOnes
     ⟨{ mctx.base with currentFrontierDepth := mctx.base.currentFrontierDepth + 1 }, mctx.statesGenerated,
       mctx.distinctStates, 0, [], mctx.globalSeen⟩ lctxs
-  mctx'.base.finished = none ∨ ∃ x v, mctx'.base.finished = some (.foundViolation x v) := by
+  mctx'.base.finished = none ∨ ∃ P ∈ preds, ∃ item v, P item ∧
+    mctx'.base.finished = some (.foundViolation item.fingerprint v) ∧ v ∈ (sys.expand item.state).violations := by
   dsimp only [mergeWithLocalOnes] ; rw [(mergeLayer_description _ _).1]
-  have h := BaseSearchContext.merge_foldl_finished (P := fun f => f = none ∨ ∃ x v, f = some (.foundViolation x v))
+  have h := BaseSearchContext.merge_foldl_finished (P := fun f => f = none ∨ ∃ P ∈ preds, ∃ item v, P item ∧
+      f = some (.foundViolation item.fingerprint v) ∧ v ∈ (sys.expand item.state).violations)
     (acc := { mctx.base with currentFrontierDepth := mctx.base.currentFrontierDepth + 1 })
     (ctxs := (IteratedProd.subtypesToList lctxs).map (·.base)) (.inl h_not_finished) (by
       obtain ⟨h_length, h_local⟩ := IteratedProd.externalize_proofs lctxs
       rw [← List.map_snd_zip (Nat.le_of_eq h_length)]
-      simp only [List.mem_map] ; rintro _ ⟨_, ⟨⟨_, lctx⟩, h_zip, rfl⟩, rfl⟩
-      exact (h_local _ _ h_zip).1.finished_violation)
+      simp only [List.mem_map] ; rintro _ ⟨_, ⟨⟨P, lctx⟩, h_zip, rfl⟩, rfl⟩
+      exact (h_local _ _ h_zip).termination_sound.imp_right fun h => ⟨P, (List.of_mem_zip h_zip).1, h⟩)
   rw [List.foldl_map] at h ; exact h
 
 /-- Merging the workers' results preserves the main context's invariants. Each new representative
@@ -157,21 +159,18 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
   let workers := IteratedProd.subtypesToList lctxs
   let ctx' : BaseSearchContext σₕ ν :=
     { mctx.base with currentFrontierDepth := mctx.base.currentFrontierDepth + 1 }
-  -- the representatives as deep as the old frontier: what the workers say about these is about their depth too
-  let repF : σₕ → Option σ := fun x => if dep x = mctx.base.currentFrontierDepth then rep x else none
-  have h_repF : ∀ x s, repF x = some s ↔ rep x = some s ∧ dep x = mctx.base.currentFrontierDepth := by
-    intro x s ; dsimp only [repF] ; split <;> simp [*]
   obtain ⟨h_length, h_local⟩ : workers.length = _ ∧ _ := IteratedProd.externalize_proofs lctxs
-  have h_workers : ∀ lctx ∈ workers,
-      (∃ P, MapReduceSearchContextLocalInvariants sys mctx.globalSeen P lctx) ∧ lctx.LogSound sys repF := by
+  -- the workers have processed items of the old frontier only
+  have h_chunk : ∀ P ∈ (ListSplit.splitList numSplits chunkSize numLarge mctx.tovisit).map (fun a item => item ∈ a),
+      ∀ item, P item → item ∈ mctx.tovisit := by
+    intro P hP item hi ; obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hP
+    exact (ListSplit.splitList_mem_iff numSplits chunkSize numLarge mctx.tovisit item).mp ⟨a, ha, hi⟩
+  have h_workers : ∀ lctx ∈ workers, ∃ P, (∀ item, P item → item ∈ mctx.tovisit) ∧
+      lctx.Invariants sys mctx.globalSeen none P := by
     intro lctx h_in
     rw [← List.map_snd_zip (Nat.le_of_eq h_length)] at h_in
     obtain ⟨⟨P, lctx⟩, h_zip, rfl⟩ := List.mem_map.mp h_in
-    obtain ⟨h_inv, h_sound⟩ := h_local _ _ h_zip
-    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (List.of_mem_zip h_zip).1
-    refine ⟨⟨_, h_inv⟩, h_sound repF fun c hc => ?_⟩
-    replace hc := (ListSplit.splitList_mem_iff numSplits chunkSize numLarge mctx.tovisit c).mp ⟨a, ha, hc⟩
-    exact (h_repF _ _).mpr ⟨hctx.tovisit_rep c hc, hctx.tovisit_dep c hc⟩
+    exact ⟨P, h_chunk P (List.of_mem_zip h_zip).1, h_local _ _ h_zip⟩
   -- if no worker has found a violation, the workers have closed the old frontier
   have h_frontier : (∀ lctx ∈ workers, lctx.base.finished = none) → ∀ item ∈ mctx.tovisit,
       (sys.expand item.state).violations = [] ∧ ∀ l v, (l, v) ∈ (sys.expand item.state).succs →
@@ -181,15 +180,11 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
     replace ha := List.mem_map_of_mem (f := fun a item => item ∈ a) ha
     rw [← List.map_fst_zip (Nat.le_of_eq h_length.symm)] at ha
     obtain ⟨⟨P, lctx⟩, h_zip, hP⟩ := List.mem_map.mp ha ; dsimp only at hP ; subst hP
-    have h_inv := (h_local _ _ h_zip).1 ; have h_in := (List.of_mem_zip h_zip).2
-    obtain ⟨hv, hs⟩ := h_inv.successor_collected (h_unfinished lctx h_in) item hia
+    have h_inv := h_local _ _ h_zip ; have h_in := (List.of_mem_zip h_zip).2
+    obtain ⟨hv, hs⟩ := h_inv.successor_collected (h_unfinished lctx h_in) item hia (by simp)
     exact ⟨hv, fun l v h => (hs l v h).imp_right fun h => ⟨lctx, h_in, (h_inv.tovisit_seen_same_domain _).mp h⟩⟩
-  have h_base := BaseSearchContext.merge_foldl_finished (P := TerminationSound sys repF) (acc := ctx')
-    (ctxs := workers.map (·.base)) (by simp [ctx', h_not_finished, TerminationSound]) (by
-      simp only [List.mem_map] ; rintro _ ⟨lctx, h_in, rfl⟩
-      exact (h_workers lctx h_in).2.termination_sound)
   obtain ⟨h_finished, h_depth⟩ := BaseSearchContext.merge_foldl_description ctx' (workers.map (·.base))
-  rw [List.foldl_map] at h_base h_finished h_depth
+  rw [List.foldl_map] at h_finished h_depth
   obtain ⟨h_base', h_tvl, ⟨pfx, h_pfx, h_nodup, h_cov, h_inQ, h_content⟩⟩ :=
     mergeLayer_description ⟨workers.foldl BaseSearchContext.mergeWorker ctx',
       workers.foldl (addLabelCountsOf (κ := κ) (·.statesGenerated)) mctx.statesGenerated, mctx.distinctStates, 0, [], mctx.globalSeen⟩
@@ -220,10 +215,10 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
       (sys.expand sp).succs[i]? = some (l, item.state) := by
     intro item hitem
     obtain ⟨⟨_, ⟨lctx, h_in, rfl⟩, h_q⟩, h_new⟩ := h_inQ item hitem
-    obtain ⟨⟨_, h_inv⟩, h_sound⟩ := h_workers lctx h_in
-    obtain ⟨p, l, i, sp, he, hr, hi⟩ := h_sound.entries_sound item h_q
-    exact ⟨h_new, (h_inv.queue_sound _ _ ⟨item, h_q, rfl, rfl⟩).2.2.symm, p, l, i, sp, congrArg (·.entry) he,
-      ((h_repF _ _).mp hr).1, ((h_repF _ _).mp hr).2, hi⟩
+    obtain ⟨P, h_P, h_inv⟩ := h_workers lctx h_in
+    obtain ⟨src, l, i, h_src, hi, he⟩ := h_inv.entries_sound item h_q ; replace h_src := h_P src h_src
+    exact ⟨h_new, (congrArg (·.fingerprint) he).symm, src.fingerprint, l, i, src.state, congrArg (·.entry) he,
+      hctx.tovisit_rep src h_src, hctx.tovisit_dep src h_src, hi⟩
   have h_look : ∀ x, (∀ item ∈ pfx, item.fingerprint ≠ x) → seen'.get? x = mctx.globalSeen.get? x := by
     intro x hx ; apply Option.ext ; intro v
     rw [h_content] ; simp only [List.mem_map, Prod.mk.injEq, or_iff_left_iff_imp]
@@ -250,14 +245,17 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
     tovisit_len := h_tvl
     dep_le := fun x hx => Nat.le_trans (h_dep_le x hx) (Nat.le_of_eq h_depth.symm)
     stable_closed := ?_
-    termination_sound := h_base.mono sys fun x s h => (hmono x s ((h_repF x s).mp h).1).1
+    termination_sound := by
+      rcases h_violation with hf | ⟨P, hP, item, v, hi, hf, hv⟩ <;> dsimp only <;> rw [hf]
+      · trivial
+      · exact ⟨_, (hmono _ _ (hctx.tovisit_rep item (h_chunk P hP item hi))).1, hv⟩
     terminate_empty_queue := by
       intro h
-      rcases h_violation with hf | ⟨_, _, hf⟩ <;> cases hf.symm.trans h }⟩
+      rcases h_violation with hf | ⟨_, _, _, _, _, hf, _⟩ <;> cases hf.symm.trans h }⟩
   -- what was closed before the round stays so
   replace h_closed := h_closed.extend sys (P' := fun x => (∀ item ∈ pfx, item.fingerprint ≠ x) ∧
     ¬ ∃ item ∈ mctx.tovisit, item.fingerprint = x) hmono fun x s hs hx => ⟨h_old x s hs hx.1, hx.2⟩
-  dsimp only ; rcases h_violation with h_fin | ⟨x, v, h_fin⟩ <;> rw [h_fin]
+  dsimp only ; rcases h_violation with h_fin | ⟨P, hP, src, v, h_src, h_fin, -⟩ <;> rw [h_fin]
   · -- the round is complete, and has closed the old frontier too
     have h_unfinished : ∀ lctx ∈ workers, lctx.base.finished = none := by
       have h := h_finished.symm.trans h_fin
@@ -278,10 +276,9 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
       rw [(hmono _ _ h_rep).2, hctx.tovisit_dep item hitem] ; exact ⟨h1, h_dep_le _ h1⟩
     · exact h_closed x s hs ⟨hx, h⟩
   · -- a worker has found a violation in the old frontier, and all states less deep were closed before
-    obtain ⟨s, hs, -⟩ : TerminationSound sys repF (some (.foundViolation x v)) := by rw [← h_fin] ; exact h_base
-    rw [h_repF] at hs
+    replace h_src := h_chunk P hP src h_src
     refine fun y t hy hlt => h_closed y t hy ⟨fun item hi heq => ?_, fun ⟨item, hi, heq⟩ => ?_⟩ <;>
-      subst heq <;> rw [(hmono x s hs.1).2, hs.2] at hlt
+      subst heq <;> rw [(hmono _ _ (hctx.tovisit_rep src h_src)).2, hctx.tovisit_dep src h_src] at hlt
     · have := (hitems item hi).2 ; omega
     · have := (hmono _ _ (hctx.tovisit_rep item hi)).2 ; have := hctx.tovisit_dep item hi ; omega
 
@@ -336,14 +333,8 @@ def breadthFirstSearchParallel.loop {m : Type → Type}
       -- **CAVEAT**: The call to `IO.asTask` **SHOULD NOT** be put in this procedure,
       -- as that might cause parallelism to vanish!!! Instead, the call should be defined
       -- in some other file.
-      let tasks ← IteratedProd.taskSplit splitLists fun subList h_sublist_in =>
+      let tasks ← IteratedProd.taskSplit splitLists fun subList _ =>
         LawfulMapReduceSearchContextLocal.bfsBigStep sys globalSeen completedDepth subList
-          (by
-            intro item hi
-            obtain ⟨_, _, hinv⟩ := mctx.property
-            have h_mem := (ListSplit.splitList_mem_iff numSplits chunkSize numLarge tovisit item).mp
-              ⟨subList, h_sublist_in, hi⟩
-            exact hinv.log_invs.rep_reachable sys (hinv.tovisit_rep item h_mem))
       -- Functions on an `IteratedProd` walk its index list at run time, passing each element to
       -- their callback. Indexed by `splitLists`, the tasks would make the main thread keep the
       -- whole frontier alive until the merge below, and free it there. Index them by the

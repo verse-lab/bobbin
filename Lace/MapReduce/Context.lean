@@ -144,43 +144,37 @@ abbrev LawfulMapReduceSearchContextMain [MapShard σₕ (LogEntry σₕ) Shard] 
   Subtype (α := MapReduceSearchContextMain σ κ σₕ ν T Shard numShards) fun mctx =>
     ∃ rep dep, mctx.Invariants sys rep dep
 
-structure MapReduceSearchContextLocalInvariants
-  (globalSeen : MapReduceGlobalSeen σₕ Shard numShards)
-  (visited : MapReduceQueueItem σₕ σ κ → Prop)
-  (lctx : MapReduceSearchContextLocal σ κ σₕ ν T)
-extends SearchContextInvariants sys (fun (x : σₕ) (st : σ) => ∃ item ∈ lctx.queue, item.fingerprint = x ∧ item.state = st)
-  (fun h => ∃ item ∈ lctx.queue, item.fingerprint = h)
-where
-  /-- A worker finishes only with a violation. -/
-  finished_violation : lctx.base.finished = none ∨ ∃ x v, lctx.base.finished = some (.foundViolation x v)
+/-- A worker queues the successors of the items it has processed (`visited`), and finishes only with a
+violation of one of them. While it runs, it has collected the successors of all of them, except for the
+one being processed (`inTransit`). -/
+structure MapReduceSearchContextLocal.Invariants
+    (globalSeen : MapReduceGlobalSeen σₕ Shard numShards)
+    (inTransit : Option (MapReduceQueueItem σₕ σ κ))
+    (visited : MapReduceQueueItem σₕ σ κ → Prop)
+    (lctx : MapReduceSearchContextLocal σ κ σₕ ν T) : Prop where
+  /-- The label and state of a queued item come from the transition that its entry records. -/
+  entries_sound : ∀ item ∈ lctx.queue, ∃ src l i, visited src ∧
+    (sys.expand src.state).succs[i]? = some (l, item.state) ∧
+    item = .step (fp.view item.state) item.state (.step src.fingerprint i) l
   tovisit_globalSeen_disjoint : ∀ item ∈ lctx.queue, item.fingerprint ∉ globalSeen
   -- NOTE: This might be eventually removed
   tovisit_seen_same_domain : ∀ fpSt, fpSt ∈ lctx.seen ↔ ∃ item ∈ lctx.queue, item.fingerprint = fpSt
   /-- If the worker has found no violation, every visited state passed its violation check
   and all its successors were collected. -/
-  successor_collected : lctx.base.finished = none → ∀ item, visited item →
+  successor_collected : lctx.base.finished = none → ∀ item, visited item → item ∉ inTransit →
     (sys.expand item.state).violations = [] ∧
     ∀ (l : κ) (v : σ), (l, v) ∈ (sys.expand item.state).succs →
       ((fp.view v) ∈ globalSeen ∨
         fp.view v ∈ lctx.seen)
+  /-- A worker finishes only with a violation of a visited state. -/
+  termination_sound : lctx.base.finished = none ∨ ∃ item v, visited item ∧
+    lctx.base.finished = some (.foundViolation item.fingerprint v) ∧ v ∈ (sys.expand item.state).violations
 
-/-- What a worker's results say through the representatives `rep`: each queued item's label and
-state come from the recorded transition of its parent's representative, and the violation it has
-ended with, if any, is one of the representative of its fingerprint. -/
-structure MapReduceSearchContextLocal.LogSound (lctx : MapReduceSearchContextLocal σ κ σₕ ν T)
-    (rep : σₕ → Option σ) : Prop where
-  termination_sound : TerminationSound sys rep lctx.base.finished
-  entries_sound : ∀ item ∈ lctx.queue, ∃ p l i sp, item = .step item.fingerprint item.state (.step p i) l ∧
-    rep p = some sp ∧ (sys.expand sp).succs[i]? = some (l, item.state)
-
-/-- A worker's context with its invariants, and its `LogSound` for any `rep` that maps the items
-it has processed (`visited`) to their states, so that the merge can apply it to the
-representatives of the main context. -/
+/-- The context of a worker that has processed the items `visited`, with its invariants. -/
 abbrev LawfulMapReduceSearchContextLocal
   (globalSeen : MapReduceGlobalSeen σₕ Shard numShards)
   (visited : MapReduceQueueItem σₕ σ κ → Prop) : Type :=
   Subtype (α := MapReduceSearchContextLocal σ κ σₕ ν T) fun lctx =>
-    MapReduceSearchContextLocalInvariants sys globalSeen visited lctx ∧
-    ∀ rep : σₕ → Option σ, (∀ c, visited c → rep c.fingerprint = some c.state) → lctx.LogSound sys rep
+    lctx.Invariants sys globalSeen none visited
 
 end Lace

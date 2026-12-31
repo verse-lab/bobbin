@@ -131,14 +131,4 @@ theorem TerminationSound.mono {rep rep' : σₕ → Option σ}
     (h : TerminationSound sys rep r) : TerminationSound sys rep' r := by
   unfold TerminationSound at h ⊢ ; grind
 
-omit fp in
-/-- Processing a state ends the search only with a violation of that state. -/
-theorem BaseSearchContext.processState_sound {fpSt : σₕ} {curr : σ}
-    (ctx : BaseSearchContext σₕ ν) {rep : σₕ → Option σ} (hrep : rep fpSt = some curr)
-    (hf : TerminationSound sys rep ctx.finished) :
-    TerminationSound sys rep (ctx.processState fpSt (sys.expand curr)).1.finished := by
-  unfold BaseSearchContext.processState ; split
-  · exact ⟨curr, hrep, by simp [*]⟩
-  · exact hf
-
 end Lace
