@@ -262,6 +262,14 @@ theorem mem_of_dequeue {α : Type} (q q' : SizedQueue α) (x : α)
   unfold Membership.mem
   grind
 
+theorem size_of_dequeue {α : Type} {q q' : SizedQueue α} {x : α}
+    (h_dequeue : SizedQueue.dequeue? q = some (x, q')) :
+    q.size = q'.size + 1 := by
+  have size_eq (q : SizedQueue α) : q.size = (toList q).length := by simp [toList, q.h_size]
+  have spec := dequeue?_spec q
+  rw [h_dequeue] at spec
+  rw [size_eq q, size_eq q', spec] ; rfl
+
 /-- isEmpty returns true iff both front and back are empty -/
 @[scoped grind =]
 theorem isEmpty_iff_empty_lists {α : Type} (q : SizedQueue α) :

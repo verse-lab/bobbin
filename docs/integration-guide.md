@@ -77,7 +77,7 @@ The numbers here are from small synthetic models on an Apple M4 Pro, most of the
 ## What Lace does not do
 
 - **Liveness and fairness.** Lace checks states, not infinite executions. [Lasso](https://github.com/verse-lab/Lasso), a verified LTL model checker in Lean, checks those.
-- **Bounds.** The search ends only if finitely many states are reachable. `SearchOptions.maxDepth` is not supported yet, so bound the model with a state constraint.
+- **Bounds.** The search may never end if infinitely many states are reachable. `SearchOptions.maxDepth` is not supported yet, so bound the model with a state constraint.
 - **Reductions.** If `expand` leaves out states, for example because of symmetry, the guarantee covers only what is left. That nothing is lost is for you to prove.
 
 ## See also

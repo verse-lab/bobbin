@@ -104,10 +104,10 @@ theorem MapReduceSearchContextLocalInvariants.processSuccessors_preserves_invs
       -- enqueue case
       rename_i ctx generated seen sq generated' fingerprint h_not_seen ; subst fingerprint
       simp at h_not_seen h_not_finished
-      rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_not_explored_all, h_dj, h_same_dom, h_succ_coll⟩ ; dsimp only at *
+      rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_finished_violation, h_dj, h_same_dom, h_succ_coll⟩ ; dsimp only at *
       simp at h_q_sound
       constructor ; on_goal 1=> constructor
-      all_goals dsimp only at * ; simp ; grind
+      all_goals dsimp only at * ; (try simp) ; grind
 
 omit sys in
 theorem MapReduceSearchContextLocalInvariants.processSuccessors_successors_collected
@@ -132,7 +132,7 @@ theorem MapReduceSearchContextLocalInvariants.processState_progress
   (lctx_invs : MapReduceSearchContextLocalInvariants sys globalSeen p lctx) :
   MapReduceSearchContextLocalInvariants sys globalSeen (fun x => p x ∨ x = item)
     (MapReduceSearchContextLocal.processState globalSeen item.fingerprint (sys.expand item.state) lctx) := by
-  rcases lctx with ⟨ctx, generated, seen, q⟩ ; rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_not_explored_all, h_dj, h_succ_coll⟩ ; dsimp only at *
+  rcases lctx with ⟨ctx, generated, seen, q⟩ ; rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_finished_violation, h_dj, h_succ_coll⟩ ; dsimp only at *
 
   dsimp [MapReduceSearchContextLocal.processState]
   fun_cases BaseSearchContext.processState item.fingerprint (sys.expand item.state) ctx

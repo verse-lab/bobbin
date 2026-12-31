@@ -165,7 +165,8 @@ structure MapReduceSearchContextLocalInvariants
 extends SearchContextInvariants sys (fun (x : σₕ) (st : σ) => ∃ item ∈ lctx.queue, item.fingerprint = x ∧ item.state = st)
   (fun h => ∃ item ∈ lctx.queue, item.fingerprint = h)
 where
-  not_explored_all : lctx.base.finished ≠ some .normal   -- OK, but why?
+  /-- A worker finishes only with a violation. -/
+  finished_violation : lctx.base.finished = none ∨ ∃ x v, lctx.base.finished = some (.foundViolation x v)
   tovisit_globalSeen_disjoint : ∀ item ∈ lctx.queue, item.fingerprint ∉ globalSeen
   -- NOTE: This might be eventually removed
   tovisit_seen_same_domain : ∀ fpSt, fpSt ∈ lctx.seen ↔ ∃ item ∈ lctx.queue, item.fingerprint = fpSt

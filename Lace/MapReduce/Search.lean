@@ -157,6 +157,27 @@ private theorem List.zip_mem {α : Type u} {β : Type v} {l1 : List α} {l2 : Li
 
 -- FIXME: Later make this update of `depth` a reusable definition
 
+/-- The merge of a round finishes the search only with a violation. -/
+theorem MapReduceSearchContextMain.mergeWithLocalOnes_finished_violation
+  {sys : System σ κ ν}
+  {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards}
+  (h_not_finished : mctx.base.finished = none)
+  {preds : List (MapReduceQueueItem σₕ σ κ → Prop)}
+  (lctxs : IteratedProd (preds.map fun P => LawfulMapReduceSearchContextLocal (κ := κ) sys mctx.globalSeen P)) :
+  let mctx' := MapReduceSearchContextMain.mergeWithLocalOnes
+    ⟨{ mctx.base with currentFrontierDepth := mctx.base.currentFrontierDepth + 1 }, mctx.statesGenerated,
+      mctx.distinctStates, 0, [], mctx.globalSeen⟩ lctxs
+  mctx'.base.finished = none ∨ ∃ x v, mctx'.base.finished = some (.foundViolation x v) := by
+  dsimp only [mergeWithLocalOnes] ; rw [(mergeLayer_description _ _).1]
+  have h := BaseSearchContext.merge_foldl_finished (P := fun f => f = none ∨ ∃ x v, f = some (.foundViolation x v))
+    (acc := { mctx.base with currentFrontierDepth := mctx.base.currentFrontierDepth + 1 })
+    (ctxs := (IteratedProd.subtypesToList lctxs).map (·.base)) (.inl h_not_finished) (by
+      obtain ⟨h_length, h_local⟩ := IteratedProd.externalize_proofs lctxs
+      rw [← List.map_snd_zip (Nat.le_of_eq h_length)]
+      simp only [List.mem_map] ; rintro _ ⟨_, ⟨⟨_, lctx⟩, h_zip, rfl⟩, rfl⟩
+      exact (h_local _ _ h_zip).1.finished_violation)
+  rw [List.foldl_map] at h ; exact h
+
 theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
   {sys : System σ κ ν}
   {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards}
@@ -173,7 +194,9 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
   rcases mctx with ⟨ctx, generated, dist, mlen_orig, tovisit, gs⟩
   let ctx' : BaseSearchContext σₕ ν :=
     { ctx with currentFrontierDepth := ctx.currentFrontierDepth + 1 }
-  dsimp ; unfold mergeWithLocalOnes ; dsimp only
+  simp [BaseSearchContext.hasFinished] at h_not_finished
+  have h_violation := mergeWithLocalOnes_finished_violation h_not_finished lctxs
+  dsimp at h_violation ⊢ ; unfold mergeWithLocalOnes at h_violation ⊢ ; dsimp only at h_violation ⊢
   have h_local_invs := IteratedProd.externalize_proofs lctxs ; dsimp at h_local_invs
   rcases h_local_invs with ⟨h_length_eq, h_local_invs⟩
   replace h_local_invs := fun x b h => (h_local_invs x b h).1
@@ -182,7 +205,6 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
   have h_base_desc := BaseSearchContext.merge_foldl_description ctx' (lctxs'.map (·.base))
   rw [List.foldl_map] at h_base_desc
   change (lctxs'.foldl BaseSearchContext.mergeWorker ctx').finished = _ at h_base_desc
-  simp [BaseSearchContext.hasFinished] at h_not_finished
   try dsimp at h_base_desc
   rw [h_not_finished] at h_base_desc ; try dsimp at h_base_desc
   generalize lctxs'.foldl BaseSearchContext.mergeWorker ctx' = mbase at *
@@ -215,21 +237,6 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
   whnf at h_closed ; dsimp only at *
   clear h_q_emp
 
-  -- prove a theorem first, since it will be used in both `terminate_empty_queue` and `stable_closed`
-  have h_not_explored_all : mbase.finished ≠ Option.some TerminationReason.normal := by
-    intro h ; rw [h_base_desc, Option.bind_eq_some_iff] at h
-    rcases h with ⟨lbctx, h_find, h_finished⟩
-    rw [List.find?_map, Option.map_eq_some_iff] at h_find
-    rcases h_find with ⟨lctx, h_find, rfl⟩
-    -- deriving false here
-    rw [List.find?_eq_some_iff_getElem] at h_find
-    rcases h_find with ⟨_, i, h_i, h_getElem, _⟩
-    -- NOTE: This is repeating
-    have h_in_zip := List.zip_mem (by apply Nat.le_of_eq ; symm ; apply h_length_eq) (by rw [← h_length_eq] ; apply h_i)
-    rw [h_getElem] at h_in_zip
-    specialize h_local_invs _ _ h_in_zip
-    have := h_local_invs.not_explored_all ; grind
-
   constructor ; on_goal 1=> constructor
   · simp [h_fps]
     rintro _ _ item hh rfl rfl
@@ -241,7 +248,7 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
     have h_in_zip := List.zip_mem (by apply Nat.le_of_eq ; symm ; apply h_length_eq) (by rw [← h_length_eq] ; apply h_i)
     rw [h_getElem] at h_in_zip
     specialize h_local_invs _ _ h_in_zip
-    rcases h_local_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_not_explored_all, h_dj, h_same_dom, h_succ_coll⟩
+    rcases h_local_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_finished_violation, h_dj, h_same_dom, h_succ_coll⟩
     have := h_q_sound _ _ ⟨item, h_in_q, rfl, rfl⟩
     grind
   · simp [h_fps]
@@ -256,7 +263,7 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
       have h_in_zip := List.zip_mem (by apply Nat.le_of_eq ; symm ; apply h_length_eq) (by rw [← h_length_eq] ; apply h_i)
       rw [h_getElem] at h_in_zip
       specialize h_local_invs _ _ h_in_zip
-      rcases h_local_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_not_explored_all, h_dj, h_same_dom, h_succ_coll⟩
+      rcases h_local_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_finished_violation, h_dj, h_same_dom, h_succ_coll⟩
       exact h_vis_sound _ ⟨item, h_in_q, rfl⟩
   · simp [h_fps] ; grind
   · simp ; grind
@@ -321,7 +328,7 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_log_sound
     obtain ⟨a, ha, rfl⟩ := List.mem_map.mp (List.of_mem_zip h_zip).1
     refine ⟨⟨_, h_inv⟩, h_sound rep fun c hc => hls.tovisit_rep c ?_⟩
     exact (ListSplit.splitList_mem_iff numSplits chunkSize numLarge mctx.tovisit c).mp ⟨a, ha, hc⟩
-  have h_base := BaseSearchContext.merge_foldl_sound sys (acc := ctx')
+  have h_base := BaseSearchContext.merge_foldl_finished (P := TerminationSound sys rep) (acc := ctx')
     (ctxs := workers.map (·.base)) hls.termination_sound (by
       simp only [List.mem_map] ; rintro _ ⟨lctx, h_in, rfl⟩
       exact (h_workers lctx h_in).2.termination_sound)

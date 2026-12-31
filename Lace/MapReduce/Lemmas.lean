@@ -70,13 +70,11 @@ theorem LogInvariants.update_layer {look : LogLookup σₕ} {rep : σₕ → Opt
       simp [repUpdate, hknown x (by simp [hs]), hs]
 
 omit fp in
-/-- Merging base contexts keeps what their violations say. -/
-theorem BaseSearchContext.merge_foldl_sound
-    {rep : σₕ → Option σ}
+/-- Merging base contexts keeps what holds of the way each of them has ended. -/
+theorem BaseSearchContext.merge_foldl_finished {P : Option (TerminationReason σₕ ν) → Prop}
     {acc : BaseSearchContext σₕ ν} {ctxs : List (BaseSearchContext σₕ ν)}
-    (h_acc : TerminationSound sys rep acc.finished)
-    (h_ctxs : ∀ ctx ∈ ctxs, TerminationSound sys rep ctx.finished) :
-    TerminationSound sys rep (ctxs.foldl (init := acc) BaseSearchContext.merge).finished := by
+    (h_acc : P acc.finished) (h_ctxs : ∀ ctx ∈ ctxs, P ctx.finished) :
+    P (ctxs.foldl (init := acc) BaseSearchContext.merge).finished := by
   induction ctxs generalizing acc with
   | nil => exact h_acc
   | cons ctx ctxs ih =>
@@ -176,7 +174,7 @@ theorem MapReduceSearchContextLocalInvariants.finished_change_visited_pred_in_in
   (h_finished : lctx.base.hasFinished = true)
   (lctx_invs : MapReduceSearchContextLocalInvariants sys globalSeen p lctx) :
   MapReduceSearchContextLocalInvariants sys globalSeen q lctx := by
-  rcases lctx with ⟨ctx, gen, seen, q⟩ ; rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_not_explored_all, h_dj, h_same_dom, h_succ_coll⟩ ; dsimp only at *
+  rcases lctx with ⟨ctx, gen, seen, q⟩ ; rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_finished_violation, h_dj, h_same_dom, h_succ_coll⟩ ; dsimp only at *
   simp [BaseSearchContext.hasFinished] at h_finished
   constructor ; on_goal 1=> constructor
   all_goals dsimp only ; try solve | assumption | grind
@@ -190,7 +188,7 @@ theorem MapReduceSearchContextLocalInvariants.progress_by_one_state
   (h : ∀ l v, (l, v) ∈ (sys.expand curr.state).succs → ((fp.view v) ∈ globalSeen ∨ (fp.view v) ∈ lctx.seen))
   (hpq : ∀ item, q item ↔ p item ∨ item = curr) :
   MapReduceSearchContextLocalInvariants sys globalSeen q lctx := by
-  rcases lctx with ⟨ctx, gen, seen, q⟩ ; rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_not_explored_all, h_dj, h_same_dom, h_succ_coll⟩ ; dsimp only at *
+  rcases lctx with ⟨ctx, gen, seen, q⟩ ; rcases lctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_finished_violation, h_dj, h_same_dom, h_succ_coll⟩ ; dsimp only at *
   constructor ; on_goal 1=> constructor
   all_goals dsimp only ; try solve | assumption | grind
 

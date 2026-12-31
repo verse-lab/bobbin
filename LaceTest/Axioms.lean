@@ -45,4 +45,24 @@ def searchHAMT : IO { result : Result σ κ Nat ν // ResultSound sys result } :
 #guard_msgs in
 #print axioms searchHAMT
 
+/-! So do the theorems that a search ends. -/
+
+/--
+info: 'Lace.breadthFirstSearchSequential.loop_initial_eq_repeat' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms breadthFirstSearchSequential.loop_initial_eq_repeat
+
+/-- info: 'Lace.breadthFirstSearchParallel.loop_eq_repeat' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms breadthFirstSearchParallel.loop_eq_repeat
+
+/-- info: 'Lace.findReachableThen_eq_finish' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms findReachableThen_eq_finish
+
+/-- info: 'Lace.findReachableThen_order_irrel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms findReachableThen_order_irrel
+
 end Axioms

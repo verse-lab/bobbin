@@ -1,0 +1,162 @@
+module
+
+public import Lace.Core.Monitor
+public import Lace.Core.Result
+import all Lace.Core.Monitor
+import all Lace.Core.Result
+
+@[expose] public section
+
+namespace Lace
+
+/-! ## Common parts of the termination proofs
+
+The proofs for both searches use the condition `System.HasFiniteReachableFingerprints`, under which a search
+ends, the lemma `eq_repeat_of_decreasing`, which bounds the depth of a recursion, and the lemmas about the
+default monitor callbacks. -/
+
+/-! ### How a search ends -/
+
+/-- The search ended by itself: it found a violation, or had nothing left to explore. -/
+def TerminationReason.isConclusive {σₕ ν : Type} : TerminationReason σₕ ν → Bool
+  | .normal | .foundViolation .. => true
+  | .reachedDepthBound _ | .cancelled => false
+
+/-- The result of a search that ended by itself: a violation, or nothing left to explore. -/
+def Result.isConclusive {σ κ σₕ ν : Type} : Result σ κ σₕ ν → Bool
+  | .normal _ | .foundViolation .. => true
+  | .reachedDepthBound .. | .cancelled => false
+
+theorem searchResult_isConclusive {σ κ σₕ ν : Type} (sys : System σ κ ν) [StateFingerprint σ σₕ]
+    {ctx : BaseSearchContext σₕ ν} {look : LogLookup σₕ} {distinctCount : Nat} {h h_fin}
+    (h_concl : ctx.finished.all (·.isConclusive)) :
+    (searchResult sys ctx look distinctCount h h_fin).isConclusive := by
+  unfold searchResult ; split
+  case h_5 hf => simp [hf] at h_fin
+  all_goals simp_all [TerminationReason.isConclusive, Result.isConclusive]
+
+theorem isConclusive_of_foundViolation {σₕ ν : Type} {finished : Option (TerminationReason σₕ ν)}
+    (h : finished = none ∨ ∃ x v, finished = some (.foundViolation x v)) : finished.all (·.isConclusive) := by
+  rcases h with rfl | ⟨_, _, rfl⟩ <;> rfl
+
+/-- The fingerprints of all reachable states are covered by a single finite list. -/
+def System.HasFiniteReachableFingerprints {σ κ ν : Type} (σₕ : Type) [fp : StateFingerprint σ σₕ]
+    (sys : System σ κ ν) : Prop :=
+  ∃ L : List σₕ, ∀ s, sys.reachable s → fp.view s ∈ L
+
+/-- A search has seen at most as many fingerprints as the reachable states have. -/
+theorem SearchContextInvariants.length_le {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
+    {inQueue : σₕ → σ → Prop} {seen : σₕ → Prop} (h : SearchContextInvariants sys inQueue seen)
+    {xs L : List σₕ} (h_nodup : xs.Nodup) (h_seen : ∀ x ∈ xs, seen x)
+    (hL : ∀ s, sys.reachable s → fp.view s ∈ L) : xs.length ≤ L.length := by
+  refine (List.subperm_of_subset h_nodup fun x hx => ?_).length_le
+  obtain ⟨s, hs, rfl⟩ := h.visited_sound x (h_seen x hx) ; exact hL s hs
+
+/-! ### Recursion of bounded depth -/
+
+/-- The body of `f`, a function that `partial_fixpoint` defines, with the recursive call as a parameter:
+`bodyOf f (by delta f ; rfl)`. -/
+def bodyOf {α : Type} [Lean.Order.CCPO α] {F : α → α} {hF : Lean.Order.monotone F} (f : α)
+    (_ : f = Lean.Order.fix F hF) : α → α := F
+
+theorem eq_bodyOf {α : Type} [Lean.Order.CCPO α] {F : α → α} {hF : Lean.Order.monotone F} {f : α}
+    (h : f = Lean.Order.fix F hF) : f = bodyOf f h f := by
+  subst h ; exact Lean.Order.fix_eq hF
+
+/-- If the body `F` of a function `f` uses the recursive call only at arguments of smaller `rank`, then `f a`
+is what `F` gives when it is nested more than `rank a` times around any function `g`. -/
+theorem eq_repeat_of_decreasing {α : Type} {β : α → Type} {F : (∀ a, β a) → ∀ a, β a} {rank : α → Nat}
+    (h : ∀ f g a, (∀ b, rank b < rank a → f b = g b) → F f a = F g a) {f : ∀ a, β a} (hf : f = F f)
+    (g : ∀ a, β a) : ∀ {n a}, rank a < n → f a = Nat.repeat F n g a
+  | _ + 1, a, hn =>
+    (congrFun hf a).trans (h _ _ _ fun _ hb => eq_repeat_of_decreasing h hf g (by omega))
+
+/-! ### Default monitor callbacks
+
+The default callbacks report nothing and never cancel the search. The cancellation checks still
+read the clock. -/
+
+section DefaultMonitor
+
+variable {κ σₕ ν : Type} {T : Type → Type} [LabelTable κ T] {ctx : BaseSearchContext σₕ ν}
+  {stats : T ActionStat} {qSize distinct last interval : Nat}
+
+variable {m : Type → Type} [Monad m] {monitor : Monitor κ m}
+
+theorem updateProgressDuringBFS_eq_pure
+    (h_progress : ∀ d s n q ls, monitor.onProgress d s n q ls = pure ()) :
+    updateProgressDuringBFS (monitor := monitor) ctx stats qSize distinct = pure () := by apply h_progress
+
+theorem trySetViolationFound_eq_pure (h_violation : monitor.onViolation = pure ()) :
+    trySetViolationFound (monitor := monitor) ctx = pure () := by unfold trySetViolationFound ; split <;> trivial
+
+theorem tryUpdateProgressWithNewFrontierDepth_eq_pure {depth : Nat}
+    (h_progress : ∀ d s n q ls, monitor.onProgress d s n q ls = pure ()) :
+    tryUpdateProgressWithNewFrontierDepth (monitor := monitor) depth ctx stats qSize distinct = pure () := by
+  unfold tryUpdateProgressWithNewFrontierDepth
+  split
+  · exact updateProgressDuringBFS_eq_pure h_progress
+  · rfl
+
+theorem checkCancellationWithPeriodicUpdate_of_shouldStop_eq_pure_false [LawfulMonad m]
+    (h_stop : monitor.shouldStop = pure false)
+    (h_progress : ∀ d s n q ls, monitor.onProgress d s n q ls = pure ()) :
+    checkCancellationWithPeriodicUpdate (monitor := monitor) last interval ctx stats qSize distinct =
+      (do
+        let now ← monitor.now
+        pure (if now - last ≥ interval then .updateTime now else .noUpdate)) := by
+  unfold checkCancellationWithPeriodicUpdate
+  congr 1
+  funext now
+  split <;> simp [h_stop, updateProgressDuringBFS_eq_pure h_progress]
+
+theorem checkCancellationWithoutPeriodicUpdate_of_shouldStop_eq_pure_false [LawfulMonad m]
+    (h_stop : monitor.shouldStop = pure false) :
+    checkCancellationWithoutPeriodicUpdate (monitor := monitor) last interval =
+      (do
+        let now ← monitor.now
+        pure (if now - last ≥ interval then .updateTime now else .noUpdate)) := by
+  unfold checkCancellationWithoutPeriodicUpdate
+  congr 1
+  funext now
+  split <;> simp [h_stop]
+
+/-! In `Option`, the default clock returns zero and the callbacks always succeed. -/
+
+theorem updateProgressDuringBFS_default :
+    updateProgressDuringBFS (κ := κ) (monitor := {}) ctx stats qSize distinct = some () :=
+  updateProgressDuringBFS_eq_pure (fun _ _ _ _ _ => rfl)
+
+theorem trySetViolationFound_default :
+    trySetViolationFound (κ := κ) (monitor := {}) ctx = some () :=
+  trySetViolationFound_eq_pure rfl
+
+theorem tryUpdateProgressWithNewFrontierDepth_default {depth : Nat} :
+    tryUpdateProgressWithNewFrontierDepth (κ := κ) (monitor := {}) depth ctx stats qSize distinct =
+      some () :=
+  tryUpdateProgressWithNewFrontierDepth_eq_pure (fun _ _ _ _ _ => rfl)
+
+theorem checkCancellationWithPeriodicUpdate_default :
+    ∃ res, checkCancellationWithPeriodicUpdate (κ := κ) (monitor := {}) last interval ctx stats qSize distinct =
+      some res ∧ res ≠ .searchCancelled := by
+  rw [checkCancellationWithPeriodicUpdate_of_shouldStop_eq_pure_false rfl (fun _ _ _ _ _ => rfl)]
+  change ∃ res, some (if 0 - last ≥ interval then _ else _) = some res ∧ _
+  split <;> exact ⟨_, rfl, nofun⟩
+
+theorem checkCancellationWithoutPeriodicUpdate_default :
+    ∃ res, checkCancellationWithoutPeriodicUpdate (κ := κ) (monitor := {}) last interval =
+      some res ∧ res ≠ .searchCancelled := by
+  rw [checkCancellationWithoutPeriodicUpdate_of_shouldStop_eq_pure_false rfl]
+  change ∃ res, some (if 0 - last ≥ interval then _ else _) = some res ∧ _
+  split <;> exact ⟨_, rfl, nofun⟩
+
+end DefaultMonitor
+
+/-- For a `do` block in `Option`: if `x` gives a result with `P`, and what follows it then gives one with
+`Q`, so does the whole block. -/
+theorem exists_bind_eq_some {α β : Type} {x : Option α} {f : α → Option β} {P : α → Prop} {Q : β → Prop}
+    (hx : ∃ a, x = some a ∧ P a) (hf : ∀ a, P a → ∃ b, f a = some b ∧ Q b) :
+    ∃ b, x >>= f = some b ∧ Q b := by
+  obtain ⟨a, rfl, h⟩ := hx ; exact hf a h
+
+end Lace

@@ -14,6 +14,18 @@ This covers the sequential and the parallel search, with any number of workers, 
 
 For the parallel search, the proof uses the invariants each worker establishes for its result and holds regardless of the order in which workers finish.
 
+### Termination
+
+A search ends if the reachable states have finitely many fingerprints. They always do with the hashes of `StateFingerprint.ofHash` and `StateFingerprint.ofHashNat`, and with any fingerprint if the system has finitely many reachable states. The loops of the two searches are defined with `partial_fixpoint`, which needs no termination proof. So you can run a search without proving this condition first, and look for violations even in a system where it does not hold. [Termination.lean](../Lace/Termination.lean) and the files it imports prove separately, in three forms, that a search ends when it holds:
+
+| Theorem | Monad | Guarantee |
+| --- | --- | --- |
+| `breadthFirstSearchSequential.loop_initial_eq_repeat`, `breadthFirstSearchParallel.loop_eq_repeat` | Any | The loop equals its own body nested `L.length + 2` times around any function `g`, where the list `L` has the fingerprints of all reachable states. So its recursion always ends before it gets to `g`. |
+| `findReachableThen_eq_finish` | `Option`, where a search that never ends is `none` | With the default monitor, the search calls `finish` with a `foundViolation` or `normal` result. |
+| `findReachableThen_order_irrel` | Any, for use with `IO` | The search has the same value whatever value Lean's logic gives to a loop that never ends. |
+
+The theorems for any monad hold with any `Monitor`. They do not say which result the search ends with, and take for granted that the callbacks of the monitor, `finish` and every wait for a worker return. The number `L.length + 2` bounds the calls of a loop, not the time or the memory of a search: with hashes, there can be up to 2⁶⁴ states to visit.
+
 ## Up to you
 
 When applying these guarantees to your intended model, you are responsible for checking the conditions that depend on what you supply to Lace.
@@ -24,7 +36,7 @@ When applying these guarantees to your intended model, you are responsible for c
 
 ## Trusted
 
-- **Lean's kernel**, and the definitions that state the guarantee: [`System.reachable`](../Lace/Core/System.lean), [`Trace.isValid`](../Lace/Core/Trace.lean), [`ResultSound`](../Lace/Core/Result.lean) and [`InjectiveOn`](../Lace/Util/Function.lean). They are about 30 lines in all.
+- **Lean's kernel**, and the definitions that state the guarantee: [`System.reachable`](../Lace/Core/System.lean), [`Trace.isValid`](../Lace/Core/Trace.lean), [`ResultSound`](../Lace/Core/Result.lean) and [`InjectiveOn`](../Lace/Util/Function.lean). They are about 30 lines in all. `findReachableThen_eq_finish` also uses `Result.isConclusive`, from [Core/Termination.lean](../Lace/Core/Termination.lean), which holds for `foundViolation` and `normal`. The theorems about the loops use `bodyOf` from the same file, which reads the body of a loop off its definition.
 - **Lean's compiler and runtime.** Running Lace relies on Lean's code generation, its interpreter when used, and the runtime's native implementations of numbers, arrays and tasks. Native builds through Lean's C backend also rely on the C compiler to translate the generated C correctly.
 - **One unsafe function of Lace**, [`VectorUSize.umodify`](../Lace/Util/VectorUSize.lean), which only the parallel search uses. At run time, `implemented_by` replaces it with a version that updates the array in place, and nothing proves that the two agree. The unsafe implementation follows Lean's `Array.modifyMUnsafe`, which backs `Array.modify` through `Array.modifyM`. `Vector.modify` in [Lace/Util/VectorModify.lean](../Lace/Util/VectorModify.lean) relies on the same technique. The searches do not call it, so it counts only if your code does. 
   
@@ -32,6 +44,5 @@ When applying these guarantees to your intended model, you are responsible for c
 
 ## Not proved
 
-- **Termination.** The guarantee is about the results that the search returns, if it returns one.
 - **Statistics.** Relating the state counts in results and the statistics passed to `Monitor.onProgress` to the supplied `System` requires separate proofs, for example that the count in a `normal` result equals the number of reachable states when the fingerprint is injective on those states.
 - **Shortest traces.** The search is breadth-first, but nothing proves that no shorter trace exists.
