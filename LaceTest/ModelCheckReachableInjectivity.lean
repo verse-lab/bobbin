@@ -53,27 +53,61 @@ abbrev Stats := LabelHashMap Unit
 def initial : SequentialSearchContext State Unit Bool Empty Stats :=
   SequentialSearchContext.initial sys
 
-example : SequentialSearchContextInvariants sys .none initial :=
-  (SequentialSearchContext.initial_invs sys).1
+-- Queue and log soundness follow from the representatives, even with fingerprint collisions.
+example {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
+    {sys : System σ κ ν} {sctx : SequentialSearchContext σ κ σₕ ν T} {rep dep inTransit}
+    (h : sctx.Invariants sys inTransit rep dep) :
+    SearchContextInvariants sys (fun x st => ∃ d, ⟨x, st, d⟩ ∈ sctx.queue) (· ∈ sctx.log) := by
+  constructor
+  · rintro x st ⟨d, hd⟩
+    have hr : rep x = some st := h.queue_rep ⟨x, st, d⟩ hd
+    exact ⟨h.log_invs.rep_reachable sys hr, h.log_invs.mem_of_rep_isSome sys x (by simp [hr]),
+      (h.log_invs.rep_fp x st hr).symm⟩
+  · intro x hx
+    have hr : (rep x).isSome := by
+      rw [← h.log_invs.rep_isSome_iff sys]
+      exact Std.HashMap.mem_iff_isSome_getElem?.mp hx
+    obtain ⟨s, hs⟩ := Option.isSome_iff_exists.mp hr
+    exact ⟨s, h.log_invs.rep_reachable sys hs, (h.log_invs.rep_fp x s hs).symm⟩
+
+example {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
+    {Shard : Type} [Membership σₕ Shard] [MapShard σₕ (LogEntry σₕ) Shard] {numShards : PosUSize}
+    {sys : System σ κ ν} {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards} {rep dep}
+    (h : mctx.Invariants sys rep dep) :
+    SearchContextInvariants sys (fun x st => ∃ item ∈ mctx.tovisit, item.fingerprint = x ∧ item.state = st)
+      (· ∈ mctx.globalSeen) := by
+  constructor
+  · rintro _ _ ⟨item, hi, rfl, rfl⟩
+    have hr := h.tovisit_rep item hi
+    exact ⟨h.log_invs.rep_reachable sys hr,
+      ShardedMapUSize.mem_iff_isSome_get?.mpr (h.log_invs.rep_mem _ (by simp [hr])),
+      (h.log_invs.rep_fp _ _ hr).symm⟩
+  · intro x hx
+    have hr : (rep x).isSome := by
+      rw [← h.log_invs.rep_isSome_iff sys]
+      exact ShardedMapUSize.mem_iff_isSome_get?.mp hx
+    obtain ⟨s, hs⟩ := Option.isSome_iff_exists.mp hr
+    exact ⟨s, h.log_invs.rep_reachable sys hs, (h.log_invs.rep_fp x s hs).symm⟩
 
 -- The unreachable state has a seen fingerprint, but is still unreachable.
 example : fingerprint.view State.unreachable ∈ initial.log := by
-  exact (SequentialSearchContext.initial_invs (T := Stats) sys).1.init_states_included
-    .initial (by simp [sys])
+  obtain ⟨_, _, h⟩ := SequentialSearchContext.initial_invs (fp := fingerprint) (T := Stats) sys
+  exact Std.HashMap.mem_iff_isSome_getElem?.mpr (h.log_invs.init_logged .initial (by simp [sys])).1
 
 example : ¬ sys.reachable .unreachable := fun h => reachable_ne_unreachable h rfl
 
 example {sctx : SequentialSearchContext State Unit Bool Empty Stats}
-    (h_invs : SequentialSearchContextInvariants sys .none sctx)
+    (h : ∃ rep dep, sctx.Invariants sys none rep dep)
     (h_finished : sctx.base.finished = some .normal) :
     ∀ s, sys.reachable s → fingerprint.view s ∈ sctx.log :=
-  SequentialSearchContext.bfs_completeness sys h_invs h_finished injective_on_reachable
+  SequentialSearchContext.bfs_completeness sys h h_finished (.of_injectiveOn injective_on_reachable)
 
-example {Shard : Type} [Membership Bool Shard] {numShards : PosUSize}
+example {Shard : Type} [Membership Bool Shard] [MapShard Bool (LogEntry Bool) Shard]
+    {numShards : PosUSize}
     {mctx : MapReduceSearchContextMain State Unit Bool Empty Stats Shard numShards}
-    (h_invs : MapReduceSearchContextMainInvariants sys mctx)
+    (h : ∃ rep dep, mctx.Invariants sys rep dep)
     (h_finished : mctx.base.finished = some .normal) :
     ∀ s, sys.reachable s → fingerprint.view s ∈ mctx.globalSeen :=
-  MapReduceSearchContextMainInvariants.bfs_completeness h_invs h_finished injective_on_reachable
+  MapReduceSearchContextMain.bfs_completeness h h_finished (.of_injectiveOn injective_on_reachable)
 
 end ModelCheckReachableInjectivity

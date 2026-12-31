@@ -46,7 +46,7 @@ The search tells states apart by their fingerprints. The example uses the states
 | What a search without violations proves | No reachable state has a violation. | The same, unless two reachable states have the same hash. Say so in your report. |
 | What it stores for each state | The state | A number |
 
-A reported violation is real in both cases. If the hash behaves like a random function, the chance that any two of a hundred million states share one is about 1 in 2000. A hash that ignores part of the state makes the search skip states.
+A reported violation is real in both cases, and its trace is a shortest one unless two reachable states have the same hash. If the hash behaves like a random function, the chance that any two of a hundred million states share one is about 1 in 2000. A hash that ignores part of the state makes the search skip states.
 
 If `σ` is `Nat` itself, then `σₕ := Nat` selects the hash. Add `(fp := .mk)` to use the state.
 
@@ -78,7 +78,7 @@ The numbers here are from small synthetic models on an Apple M4 Pro, most of the
 
 - **Liveness and fairness.** Lace checks states, not infinite executions. [Lasso](https://github.com/verse-lab/Lasso), a verified LTL model checker in Lean, checks those.
 - **Bounds.** The search may never end if infinitely many states are reachable. `SearchOptions.maxDepth` is not supported yet, so bound the model with a state constraint.
-- **Reductions.** If `expand` leaves out states, for example because of symmetry, the guarantee covers only what is left. That nothing is lost is for you to prove.
+- **Reductions.** Lace does not look for symmetric states, but you can give them the same fingerprint, for example by sorting identical processes. The guarantee then takes a proof that states with the same fingerprint behave alike, as in [LaceTest/ViewCongruent.lean](../LaceTest/ViewCongruent.lean). If `expand` leaves out states instead, the guarantee covers only what is left. That nothing is lost is for you to prove.
 
 ## See also
 

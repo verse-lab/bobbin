@@ -59,7 +59,8 @@ def prove (cfg : Option ParallelConfig) (n : Nat) :
     Option (PLift (∀ s, (lock n).reachable s → s.Exclusive)) :=
   findReachableThen (σₕ := State n) (ShardOf := fun V => Std.HashMap (State n) V) (monitor := {})
     (lock n) cfg fun
-    | .normal _, sound => some ⟨fun s h => by simpa [lock] using sound (fun _ _ _ _ h => h) s h⟩
+    | .normal _, sound => some ⟨fun s h => by
+        simpa [lock] using sound (.of_injectiveOn fun _ _ _ _ h => h) s h⟩
     | _, _ => none
 
 theorem exclusive_5 : ∀ s, (lock 5).reachable s → s.Exclusive :=

@@ -43,6 +43,14 @@ theorem SequentialSearchContext.bfsStep_progress {sctx : SequentialSearchContext
   unfold bfsStep processState BaseSearchContext.processState
   grind [SizedQueue.size_of_dequeue, processSuccessors_size, TerminationReason.isConclusive]
 
+private theorem SequentialSearchContext.log_size_le {sctx : SequentialSearchContext σ κ σₕ ν T}
+    (h : ∃ rep dep, sctx.Invariants sys none rep dep)
+    {L : List σₕ} (hL : ∀ s, sys.reachable s → fp.view s ∈ L) : sctx.log.size ≤ L.length := by
+  obtain ⟨_, _, hinv⟩ := h
+  rw [← Std.HashMap.length_keys]
+  exact hinv.log_invs.length_le Std.HashMap.nodup_keys
+    (fun _ hx => Std.HashMap.mem_iff_isSome_getElem?.mp (Std.HashMap.mem_keys.mp hx)) hL
+
 /-- Bounds the steps that the search can still take, if `L` covers the fingerprints of the reachable states. -/
 private def LawfulSequentialSearchContext.rank (L : List σₕ)
     (sctx : LawfulSequentialSearchContext (T := T) (fp := fp) sys) : Nat :=
@@ -54,9 +62,9 @@ private theorem LawfulSequentialSearchContext.rank_lt {L : List σₕ}
     {next sctx : LawfulSequentialSearchContext (T := T) (fp := fp) sys}
     (h : sctx.val.base.finished = none ∧ next.val = sctx.val.bfsStep sys) : next.rank L < sctx.rank L := by
   obtain ⟨h_nf, h_next⟩ := h
-  have h_le := next.property.1.length_le Std.HashMap.nodup_keys (fun _ => Std.HashMap.mem_keys.mp) hL
+  have h_le := SequentialSearchContext.log_size_le next.property hL
   have h_size := (SequentialSearchContext.bfsStep_progress (sys := sys) h_nf).2
-  rw [Std.HashMap.length_keys] at h_le ; rw [← h_next] at h_size
+  rw [← h_next] at h_size
   unfold rank ; grind
 
 /-- The search cannot go on step after step for ever if there are finitely many fingerprints to see. -/
@@ -106,9 +114,7 @@ theorem breadthFirstSearchSequential.loop_initial_eq_repeat (g) (t : Nat) :
         ⟨.initial sys, SequentialSearchContext.initial_invs sys⟩ t =
       Nat.repeat (loop.body sys updateTimeInterval) (L.length + 2) g
         ⟨.initial sys, SequentialSearchContext.initial_invs sys⟩ t := by
-  have h_le := (SequentialSearchContext.initial_invs (T := T) (fp := fp) sys).1.length_le
-    Std.HashMap.nodup_keys (fun _ => Std.HashMap.mem_keys.mp) hL
-  rw [Std.HashMap.length_keys] at h_le
+  have h_le := SequentialSearchContext.log_size_le (SequentialSearchContext.initial_invs (T := T) (fp := fp) sys) hL
   have h : (SequentialSearchContext.initial (T := T) (fp := fp) sys).queue.size +
       (L.length - (SequentialSearchContext.initial (T := T) (fp := fp) sys).log.size) + 2 = L.length + 2 :=
     congrArg (· + 2) (Nat.add_sub_cancel' h_le)

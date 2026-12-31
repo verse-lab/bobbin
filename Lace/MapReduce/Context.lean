@@ -1,7 +1,6 @@
 module
 
 public import Lace.Core.Log
-public import Lace.Util.Function
 public import Lace.Util.ShardedMapUInt
 
 public section
@@ -100,13 +99,15 @@ variable {σₕ ν : Type}
 theorem merge_foldl_description
   (acc : BaseSearchContext σₕ ν) (ctxs : List (BaseSearchContext σₕ ν)) :
   let res := ctxs.foldl (init := acc) merge
-  res.finished = acc.finished.or ((ctxs.find? (·.hasFinished)).bind (fun x => x.finished)) := by
+  res.finished = acc.finished.or ((ctxs.find? (·.hasFinished)).bind (fun x => x.finished)) ∧
+  res.currentFrontierDepth = acc.currentFrontierDepth := by
   dsimp only
   induction ctxs generalizing acc with
   | nil => simp [List.foldl]
   | cons ctx ctxs ih =>
     dsimp [List.foldl, List.find?, hasFinished]
-    rw [ih] ; clear ih
+    refine ⟨?_, (ih _).2⟩
+    rw [(ih _).1] ; clear ih
     unfold merge ; dsimp
     rcases acc.finished with _ | _
     on_goal 2=> rfl
@@ -124,39 +125,24 @@ variable {σ κ σₕ ν : Type} {T : Type → Type}
   {Shard : Type} [Membership σₕ Shard] {numShards : PosUSize}
   (sys : System σ κ ν)
 
-/-- A map-reduce main context is stable closed if for any reachable state `u`
-that has been seen (in globalSeen) and has been fully processed (i.e., not in the
-frontier), `u` has no violations and all its successors have been seen. -/
-abbrev MapReduceSearchContextMain.isStableClosed (mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards) : Prop :=
-  Function.InjectiveOn fp.view sys.reachable →
-    (mctx.base.finished = some .normal ∨ mctx.base.finished = none) →
-      ∀ u, sys.reachable u → (fp.view u) ∈ mctx.globalSeen →
-        (∀ item ∈ mctx.tovisit, item.fingerprint ≠ fp.view u) →
-          (sys.expand u).violations = [] ∧
-          ∀ l v, (l, v) ∈ (sys.expand u).succs → (fp.view v) ∈ mctx.globalSeen
-
-structure MapReduceSearchContextMainInvariants
-  (mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards)
-extends SearchContextInvariants sys (fun (x : σₕ) (st : σ) => ∃ item ∈ mctx.tovisit, item.fingerprint = x ∧ item.state = st) (· ∈ mctx.globalSeen)
-where
-  init_states_included : ∀ s ∈ sys.initStates, (fp.view s) ∈ mctx.globalSeen
-  terminate_empty_queue : mctx.base.finished = some .normal → mctx.tovisit.isEmpty
-  stable_closed : mctx.isStableClosed sys
-  tovisit_len : mctx.tovisitLen = mctx.tovisit.length
-
-/-- The log of a parallel search, its seen set, describes through the representatives `rep` the
-states on its frontier and the violation it has ended with, if any. Kept apart from
-`MapReduceSearchContextMainInvariants`, since it is preserved for a growing `rep`. -/
-structure MapReduceSearchContextMain.LogSound [MapShard σₕ (LogEntry σₕ) Shard]
+/-- The frontier holds representatives from the log at the current depth. While the search runs,
+every representative outside the frontier is closed. -/
+structure MapReduceSearchContextMain.Invariants [MapShard σₕ (LogEntry σₕ) Shard]
     (mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards)
     (rep : σₕ → Option σ) (dep : σₕ → Nat) : Prop where
-  termination_sound : TerminationSound sys rep mctx.base.finished
   log_invs : LogInvariants sys (ShardedMapUSize.get? mctx.globalSeen) rep dep
   tovisit_rep : ∀ item ∈ mctx.tovisit, rep item.fingerprint = some item.state
+  tovisit_dep : ∀ item ∈ mctx.tovisit, dep item.fingerprint = mctx.base.currentFrontierDepth
+  tovisit_len : mctx.tovisitLen = mctx.tovisit.length
+  dep_le : ∀ x, (rep x).isSome → dep x ≤ mctx.base.currentFrontierDepth
+  stable_closed : StableClosed sys rep dep
+    (fun x => ∃ item ∈ mctx.tovisit, item.fingerprint = x) mctx.base.finished
+  termination_sound : TerminationSound sys rep mctx.base.finished
+  terminate_empty_queue : mctx.base.finished = some .normal → mctx.tovisit.isEmpty
 
 abbrev LawfulMapReduceSearchContextMain [MapShard σₕ (LogEntry σₕ) Shard] : Type :=
   Subtype (α := MapReduceSearchContextMain σ κ σₕ ν T Shard numShards) fun mctx =>
-    MapReduceSearchContextMainInvariants sys mctx ∧ ∃ rep dep, mctx.LogSound sys rep dep
+    ∃ rep dep, mctx.Invariants sys rep dep
 
 structure MapReduceSearchContextLocalInvariants
   (globalSeen : MapReduceGlobalSeen σₕ Shard numShards)

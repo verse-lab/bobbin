@@ -44,13 +44,17 @@ def System.HasFiniteReachableFingerprints {σ κ ν : Type} (σₕ : Type) [fp :
     (sys : System σ κ ν) : Prop :=
   ∃ L : List σₕ, ∀ s, sys.reachable s → fp.view s ∈ L
 
-/-- A search has seen at most as many fingerprints as the reachable states have. -/
-theorem SearchContextInvariants.length_le {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
-    {inQueue : σₕ → σ → Prop} {seen : σₕ → Prop} (h : SearchContextInvariants sys inQueue seen)
-    {xs L : List σₕ} (h_nodup : xs.Nodup) (h_seen : ∀ x ∈ xs, seen x)
+/-- A list of distinct fingerprints in the log is bounded by any list covering the reachable states. -/
+theorem LogInvariants.length_le {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
+    {look : LogLookup σₕ} {rep dep} (h : LogInvariants sys look rep dep)
+    {xs L : List σₕ} (h_nodup : xs.Nodup) (h_seen : ∀ x ∈ xs, (look x).isSome)
     (hL : ∀ s, sys.reachable s → fp.view s ∈ L) : xs.length ≤ L.length := by
   refine (List.subperm_of_subset h_nodup fun x hx => ?_).length_le
-  obtain ⟨s, hs, rfl⟩ := h.visited_sound x (h_seen x hx) ; exact hL s hs
+  have hr := h_seen x hx
+  rw [h.rep_isSome_iff sys] at hr
+  obtain ⟨s, hs⟩ := Option.isSome_iff_exists.mp hr
+  rw [← h.rep_fp x s hs]
+  exact hL s (h.rep_reachable sys hs)
 
 /-! ### Recursion of bounded depth -/
 

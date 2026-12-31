@@ -34,9 +34,9 @@ def run : { result : Result σ κ σₕ ν // ResultSound sys result ∧ result.
 def decideSafe (h_inj : Lace.Function.InjectiveOn fp.view sys.reachable) :
     Decidable (∀ s, sys.reachable s → (sys.expand s).violations = []) :=
   match run sys cfg h_finite with
-  | ⟨.normal _, sound, _⟩ => .isTrue (sound h_inj)
+  | ⟨.normal _, sound, _⟩ => .isTrue (sound (.of_injectiveOn h_inj))
   | ⟨.foundViolation _ _ _, sound, _⟩ => .isFalse fun h =>
-      List.not_mem_nil (h _ sound.1.reachable ▸ sound.2)
+      List.not_mem_nil (h _ sound.1.reachable ▸ sound.2.1)
 
 end Decide
 

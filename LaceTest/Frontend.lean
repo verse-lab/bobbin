@@ -115,12 +115,11 @@ theorem Model.reachable_of_toSystem {m : Model σ} (h : m.toSystem.reachable s) 
 
 /-- A violation that the search finds is a problem of the model. -/
 theorem Model.has_problem {m : Model σ} {t : Trace σ String} {v : Problem}
-    (h : t.isValid m.toSystem ∧ v ∈ (m.toSystem.expand t.lastState).violations) :
+    (ht : t.isValid m.toSystem) (hv : v ∈ (m.toSystem.expand t.lastState).violations) :
     m.Reachable t.lastState ∧ m.Has t.lastState v := by
-  refine ⟨reachable_of_toSystem h.1.reachable, ?_⟩
+  refine ⟨reachable_of_toSystem ht.reachable, ?_⟩
   have := m.next_spec t.lastState
-  have := h.2
-  simp only [toSystem] at this
+  simp only [toSystem] at hv
   cases v <;> grind [Has, Step]
 
 /-- If no state of the `System` has a violation, no state of the model has a problem. -/
@@ -156,8 +155,10 @@ The result is one of these:
 
 - `.normal`: nothing is left to explore, and no violation was found. `sound` proves that there is
   none, provided that no two reachable states have the same fingerprint. For the states themselves
-  `fun _ _ _ _ h => h` proves this; if the search used a hash by mistake, it would not compile.
-- `.foundViolation`: the last state of the trace has the violation.
+  `.of_injectiveOn fun _ _ _ _ h => h` proves this; if the search used a hash by mistake, it would
+  not compile.
+- `.foundViolation`: the last state of the trace has the violation. Under the same condition,
+  `sound` also proves that no shorter trace leads to one.
 - `.cancelled`: the monitor stopped the search. This says nothing about the model, so the user must
   not see it as the absence of problems.
 - `.reachedDepthBound`: no search returns this yet. -/
@@ -176,8 +177,9 @@ def Model.check [BEq σ] [LawfulBEq σ] [Hashable σ] [LawfulHashable σ] (m : M
     (cfg : Option ParallelConfig) (monitor : Monitor String IO := {}) : IO (Verdict m) :=
   findReachableThen (σₕ := σ) (ShardOf := fun V => Std.HashMap σ V) (monitor := monitor)
     m.toSystem cfg fun
-    | .normal _, sound => return .safe fun _ => m.no_problem (sound fun _ _ _ _ h => h)
-    | .foundViolation _ v trace, sound => return .violated v trace (m.has_problem sound)
+    | .normal _, sound =>
+      return .safe fun _ => m.no_problem (sound (.of_injectiveOn fun _ _ _ _ h => h))
+    | .foundViolation _ v trace, sound => return .violated v trace (m.has_problem sound.1 sound.2.1)
     | .cancelled, _ | .reachedDepthBound .., _ => return .cancelled
 
 /-! A trace is the initial state with the steps around it, the last one outermost. The number that

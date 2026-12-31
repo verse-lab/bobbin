@@ -11,14 +11,10 @@ namespace Lace
 
 `retrace` walks the entries of a log back to an initial state, and `rebuild` re-executes the system
 along the positions they record. `LogInvariants` makes recovery total, and the recovered trace end
-at `rep x`. None of this assumes `fp.view` to be injective; a collision costs the search
-completeness (it drops a state), never the soundness of the trace it reports. -/
+at `rep x` after `dep x` transitions. None of this assumes `fp.view` to be injective; a collision
+costs the search completeness (it drops a state), never the soundness of the trace it reports. -/
 
 variable {σ κ σₕ ν : Type} (sys : System σ κ ν)
-
-/-- Each `step` entry of the log leads to a state nearer to an initial state, by some measure `dep`. -/
-def LogLookup.Acyclic (look : LogLookup σₕ) : Prop :=
-  ∃ dep : σₕ → Nat, ∀ x p i, look x = some (.step p i) → dep p < dep x
 
 /-- The path recorded in the log from `x` back to an initial state: the position of that
 initial state in `sys.initStates`, then the position of each transition among the successors of
@@ -78,13 +74,8 @@ theorem recoverTrace?_isValid {look : LogLookup σₕ} {hl : look.Acyclic} {x : 
 
 variable [fp : StateFingerprint σ σₕ]
 
-/-- A log that satisfies the invariant is acyclic. -/
-theorem LogInvariants.acyclic {sys : System σ κ ν} {look : LogLookup σₕ} {rep : σₕ → Option σ}
-    {dep : σₕ → Nat} (h : LogInvariants sys look rep dep) : look.Acyclic :=
-  ⟨dep, fun x p i hx => (h.step_ok x p i hx).1⟩
-
 /-- Under the invariant, retracing `x` succeeds, and rebuilding the path ends at the
-representative of `x`. By induction on a bound on `dep x`. -/
+representative of `x` after `dep x` transitions. By induction on a bound on `dep x`. -/
 theorem retrace_rebuild {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat}
     (h : LogInvariants sys look rep dep) :
     ∀ (e : LogEntry σₕ) (x : σₕ) (acc : List Nat),
@@ -92,28 +83,28 @@ theorem retrace_rebuild {look : LogLookup σₕ} {rep : σₕ → Option σ} {de
       ∃ i path t s,
         retrace look h.acyclic x acc = some (i, path ++ acc) ∧
         rebuild sys i path = some t ∧
-        rep x = some s ∧ t.lastState = s := by
-  rcases h with ⟨rep_fp, rep_mem, init_ok, step_ok⟩
+        rep x = some s ∧ t.lastState = s ∧ t.length = dep x := by
+  rcases h with ⟨rep_fp, rep_mem, init_ok, step_ok, -⟩
   intro e x ; rcases e with i | ⟨p, i⟩
   on_goal 1=>
     intro acc hx
-    obtain ⟨s, hs, hi⟩ := init_ok x i hx
-    refine ⟨i, [], .init i s, s, ?_, ?_, hs, rfl⟩
+    obtain ⟨hd, s, hs, hi⟩ := init_ok x i hx
+    refine ⟨i, [], .init i s, s, ?_, ?_, hs, rfl, hd.symm⟩
     · rw [retrace, hx] ; rfl
     · simp [rebuild, hi, rebuildFrom]
   have (eq := hd) d := dep x
   revert x hd ; induction d using Nat.strongRecOn generalizing p i
   rename_i d ih ; intro x hd acc hx ; subst d
-  obtain ⟨hlt, sp, s, l, hsp, hs, hi⟩ := step_ok x p i hx
+  obtain ⟨hdep, sp, s, l, hsp, hs, hi⟩ := step_ok x p i hx
   rcases hp : look p with _ | (i' | ⟨p', i'⟩)
   · grind [rep_mem p]
-  · obtain ⟨sp_, hsp_, hi'⟩ := init_ok _ _ hp
+  · obtain ⟨hdp, sp_, hsp_, hi'⟩ := init_ok _ _ hp
     simp [hsp] at hsp_ ; subst sp_
     exists i', [i]
-    simp [rebuild, hi', rebuildFrom, Trace.lastState, hi, hs]
+    simp [rebuild, hi', rebuildFrom, Trace.lastState, Trace.length, hi, hs, hdep, hdp]
     rw [retrace, hx] ; dsimp ; rw [retrace, hp]
-  · specialize ih (dep p) hlt _ _ _ rfl (i :: acc) hp
-    obtain ⟨ip, pathp, tp, sp_, hret, hreb, hsp_, hlast⟩ := ih
+  · specialize ih (dep p) (by omega) _ _ _ rfl (i :: acc) hp
+    obtain ⟨ip, pathp, tp, sp_, hret, hreb, hsp_, hlast, hlen⟩ := ih
     simp [hsp] at hsp_ ; subst sp_
     exists ip, pathp ++ [i], .step tp i l s, s
     split_ands <;> try grind
@@ -127,11 +118,19 @@ theorem retrace_rebuild {look : LogLookup σₕ} {rep : σₕ → Option σ} {de
 
 theorem recoverTrace?_complete {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat}
     (h : LogInvariants sys look rep dep) {x : σₕ} (hx : (look x).isSome) :
-    ∃ t s, recoverTrace? sys look h.acyclic x = some t ∧ rep x = some s ∧ t.lastState = s := by
+    ∃ t s, recoverTrace? sys look h.acyclic x = some t ∧ rep x = some s ∧ t.lastState = s ∧ t.length = dep x := by
   rw [Option.isSome_iff_exists] at hx
   obtain ⟨e, he⟩ := hx
   obtain ⟨i, path, t, s, hret, hreb, hs, hlast⟩ := retrace_rebuild sys h e x [] he
   exact ⟨t, s, by simp [recoverTrace?, hret, hreb], hs, hlast⟩
+
+-- NOTE: This could be proved in `Log.lean` by induction on `dep x`. Here we can use
+-- `recoverTrace?` to obtain a valid trace ending at the representative and infer reachability.
+theorem LogInvariants.rep_reachable {look rep dep} (h : LogInvariants sys look rep dep) {x : σₕ} {s : σ}
+    (hs : rep x = some s) : sys.reachable s := by
+  obtain ⟨t, _, ht, hs', hlast, -⟩ := recoverTrace?_complete sys h (h.rep_mem x (by simp [hs]))
+  obtain rfl := Option.some.inj (hs.symm.trans hs')
+  exact hlast ▸ (recoverTrace?_isValid sys ht).reachable
 
 /-- The trace from an initial state to the state the search explored for `x`. Total: the invariant
 says the log records such a trace. -/
@@ -155,5 +154,13 @@ theorem recoverTrace_lastState {look : LogLookup σₕ} {rep : σₕ → Option 
     (recoverTrace sys look x h hx).lastState = s := by
   obtain ⟨t, s', ht, hs', hlast⟩ := recoverTrace?_complete sys hrep hx
   simp only [recoverTrace, ht, Option.get_some] ; grind
+
+/-- The recovered trace has `dep x` transitions, for any depths that the log is sound for. -/
+theorem recoverTrace_length {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat}
+    (hdep : LogInvariants sys look rep dep) {x : σₕ}
+    (h : ∃ rep dep, LogInvariants sys look rep dep) (hx : (look x).isSome) :
+    (recoverTrace sys look x h hx).length = dep x := by
+  obtain ⟨t, _, ht, -, -, hlen⟩ := recoverTrace?_complete sys hdep hx
+  simp only [recoverTrace, ht, Option.get_some, hlen]
 
 end Lace

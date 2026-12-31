@@ -19,6 +19,11 @@ namespace Trace
 def lastState : Trace σ κ → σ
   | .init _ s | .step _ _ _ s => s
 
+/-- The number of transitions. -/
+def length : Trace σ κ → Nat
+  | .init .. => 0
+  | .step pre .. => pre.length + 1
+
 /-- The trace is an execution of `sys`: at each recorded position, `sys` gives that state, with that label. -/
 def isValid (t : Trace σ κ) (sys : System σ κ ν) : Prop :=
   match t with
@@ -32,7 +37,7 @@ theorem isValid.reachable {sys : System σ κ ν} :
 
 end Trace
 
-attribute [scoped grind =] Trace.lastState Trace.isValid
+attribute [scoped grind =] Trace.lastState Trace.length Trace.isValid
 
 /-- The converse of `Trace.isValid.reachable`. -/
 theorem System.reachable.exists_trace {sys : System σ κ ν} {s : σ} :

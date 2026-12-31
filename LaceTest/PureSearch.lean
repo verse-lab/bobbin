@@ -30,7 +30,7 @@ theorem safe_of_normal {sys : System Nat Unit String} {cfg : Option ParallelConf
     ∀ s, sys.reachable s → (sys.expand s).violations = [] := by
   obtain ⟨⟨result, sound⟩, -, h⟩ := (Option.any_eq_true ..).mp h
   cases result <;> simp at h
-  exact sound fun _ _ _ _ h => h
+  exact sound (.of_injectiveOn fun _ _ _ _ h => h)
 
 theorem sequential : ∀ s, (Exact.counter 5).reachable s → ((Exact.counter 5).expand s).violations = [] :=
   safe_of_normal (cfg := none) (by native_decide)

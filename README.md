@@ -4,10 +4,10 @@ Lace is a Lean 4 library for formally verified multithreaded breadth-first searc
 
 Each result comes with a proof:
 
-- A violation is reported with a trace from an initial state to a state that has it.
-- If the search explores everything without finding one, no reachable state has a violation, provided that no two reachable states share a fingerprint.
+- A violation is reported with a trace from an initial state to a state that has it. No shorter trace leads to a violation, provided that the fingerprint satisfies a certain condition.
+- If the search explores everything without finding one, no reachable state has a violation, under the same condition.
 
-[docs/trusted.md](docs/trusted.md) says exactly what is proved and what you still have to trust.
+Injectivity on reachable states suffices to meet this condition. [docs/trusted.md](docs/trusted.md) gives the full condition and says exactly what is proved and what you still have to trust.
 
 ## A Quick Look
 

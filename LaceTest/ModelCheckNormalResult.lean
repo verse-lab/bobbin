@@ -38,7 +38,7 @@ def counter (n : Nat) : System Nat Unit String where
 def search (sys : System Nat Unit String) (cfg : Option ParallelConfig) :
     IO (Except (Option Nat) (PLift (∀ s, sys.reachable s → (sys.expand s).violations = []))) :=
   findReachableThen (σₕ := Nat) (ShardOf := fun V => Std.HashMap Nat V) (monitor := {}) sys cfg fun
-    | .normal _, sound => pure (.ok ⟨sound fun _ _ _ _ h => h⟩)
+    | .normal _, sound => pure (.ok ⟨sound (.of_injectiveOn fun _ _ _ _ h => h)⟩)
     | .foundViolation _ _ t, _ => pure (.error (some t.lastState))
     | _, _ => pure (.error none)
 
@@ -83,8 +83,8 @@ theorem bad_reachable : sys.reachable .bad :=
   .step (sys := sys) (l := ()) .initial .bad (.init _ (by simp [sys])) (by simp [sys])
 
 -- So the premise of the guarantee fails, and so does its conclusion.
-example : ¬ Lace.Function.InjectiveOn fingerprint.view sys.reachable :=
-  fun h => absurd (h good_reachable bad_reachable rfl) (by decide)
+example : ¬ sys.ViewCongruent Bool :=
+  fun h => absurd ((h _ _ bad_reachable good_reachable rfl).1 rfl) (by simp [sys])
 
 example : ¬ ∀ s, sys.reachable s → (sys.expand s).violations = [] :=
   fun h => absurd (h _ bad_reachable) (by simp [sys])

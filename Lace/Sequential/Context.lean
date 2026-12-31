@@ -1,7 +1,6 @@
 module
 
 public import Lace.Core.Log
-public import Lace.Util.Function
 public import Lace.Util.SizedQueue
 public import Std.Data.HashMap
 
@@ -60,43 +59,25 @@ variable {σ κ σₕ ν : Type} {T : Type → Type}
   [LabelTable κ T]
   (sys : System σ κ ν)
 
-/-- A sequential search context is stable closed if for any reachable state `u`
-that has been seen and has been fully processed (i.e., not in the queue, not being
-processed), `u` has no violations and all its successors have been seen. -/
-abbrev SequentialSearchContext.isStableClosed (sctx : SequentialSearchContext σ κ σₕ ν T)
-  -- (Optional) state that is currently being processed
-  (stateInTransit : Option σ) : Prop :=
-  Function.InjectiveOn fp.view sys.reachable →
-    (sctx.base.finished = some .normal ∨ sctx.base.finished = none) →
-      ∀ u, sys.reachable u → u ∉ stateInTransit → (fp.view u) ∈ sctx.log →
-        (∀ d : Nat, ⟨fp.view u, u, d⟩ ∉ sctx.queue) →
-          (sys.expand u).violations = [] ∧
-          ∀ l v, (l, v) ∈ (sys.expand u).succs → (fp.view v) ∈ sctx.log
-
--- TODO conjecture: executable things should not become part of this structure
--- (e.g., arguments), otherwise some reference counting will boom?
-structure SequentialSearchContextInvariants
-  (stateInTransit : Option σ)
-  (sctx : SequentialSearchContext σ κ σₕ ν T)
-extends SearchContextInvariants sys (fun (x : σₕ) (st : σ) => ∃ d, ⟨x, st, d⟩ ∈ sctx.queue) (· ∈ sctx.log)
-where
-  -- NOTE: should be strengthened to talk about depth, with this
-  -- being a special case
-  init_states_included : ∀ s ∈ sys.initStates, (fp.view s) ∈ sctx.log
-  terminate_empty_queue : sctx.base.finished = some .normal → sctx.queue.isEmpty
-  stable_closed : sctx.isStableClosed sys stateInTransit
-
-/-- The log of a sequential search describes, through the representatives `rep`, the states
-the search has queued and the violation it has ended with, if any. Kept apart from
-`SequentialSearchContextInvariants`, since it is preserved for a growing `rep`. -/
-structure SequentialSearchContext.LogSound (sctx : SequentialSearchContext σ κ σₕ ν T)
+/-- The queue holds representatives from the log in order of depth. While the search runs,
+every representative outside the queue is closed, except for the one being processed (`inTransit`). -/
+structure SequentialSearchContext.Invariants
+    (inTransit : Option σₕ)
+    (sctx : SequentialSearchContext σ κ σₕ ν T)
     (rep : σₕ → Option σ) (dep : σₕ → Nat) : Prop where
-  termination_sound : TerminationSound sys rep sctx.base.finished
   log_invs : LogInvariants sys (logLookup sctx.log) rep dep
   queue_rep : ∀ item ∈ sctx.queue, rep item.fingerprint = some item.state
+  queue_dep : ∀ item ∈ sctx.queue, dep item.fingerprint = item.depth
+  /-- The queue goes by depth, from the one of the current frontier on. -/
+  queue_sorted : (sctx.base.currentFrontierDepth :: sctx.queue.toList.map (·.depth)).Pairwise (· ≤ ·)
+  dep_le : ∀ x, (rep x).isSome → dep x ≤ sctx.base.currentFrontierDepth + 1
+  stable_closed : StableClosed sys rep dep
+    (fun x => x ∈ inTransit ∨ ∃ item ∈ sctx.queue, item.fingerprint = x) sctx.base.finished
+  termination_sound : TerminationSound sys rep sctx.base.finished
+  terminate_empty_queue : sctx.base.finished = some .normal → sctx.queue.isEmpty
 
-abbrev LawfulSequentialSearchContext (stateInTransit : Option σ := .none) : Type :=
+abbrev LawfulSequentialSearchContext : Type :=
   Subtype (α := SequentialSearchContext σ κ σₕ ν T) fun sctx =>
-    SequentialSearchContextInvariants sys stateInTransit sctx ∧ ∃ rep dep, sctx.LogSound sys rep dep
+    ∃ rep dep, sctx.Invariants sys none rep dep
 
 end Lace

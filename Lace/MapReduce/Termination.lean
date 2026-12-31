@@ -35,8 +35,10 @@ private theorem LawfulMapReduceSearchContextMain.rank_lt {numShards : PosUSize} 
     {next mctx : LawfulMapReduceSearchContextMain (T := T) (Shard := Shard) (numShards := numShards) sys}
     (h : mctx.val.tovisit ≠ [] ∧ next.val.tovisitLen = next.val.globalSeen.size - mctx.val.globalSeen.size) :
     next.rank L < mctx.rank L := by
-  have h_le := mctx.property.1.length_le ShardedUSize.nodup_toList (fun _ => ShardedUSize.mem_toList.mp) hL
-  have := mctx.property.1.tovisit_len
+  obtain ⟨_, _, hinv⟩ := mctx.property
+  have h_le := hinv.log_invs.length_le ShardedUSize.nodup_toList
+    (fun _ hx => ShardedMapUSize.mem_iff_isSome_get?.mp (ShardedUSize.mem_toList.mp hx)) hL
+  have := hinv.tovisit_len
   have := List.length_pos_iff.mpr h.1
   rw [← ShardedUSize.length_toList] at h_le
   unfold rank ; split <;> split <;> omega

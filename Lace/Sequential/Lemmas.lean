@@ -1,5 +1,6 @@
 module
 
+public import Lace.Core.Completeness
 public import Lace.Sequential.Context
 public import Lace.Util.DedupFold
 public import Lace.Util.List
@@ -52,8 +53,7 @@ theorem initialLogAndRepresentativesSequential_eq_dedupFold (initialStates : Lis
       intro k ; rw [Std.HashMap.mem_keys, Std.HashMap.mem_iff_isSome_getElem?]⟩⟩
 
 theorem SequentialSearchContext.initial_invs :
-  SequentialSearchContextInvariants sys .none (SequentialSearchContext.initial (fp := fp) sys) ∧
-    ∃ rep dep, (SequentialSearchContext.initial (fp := fp) sys).LogSound sys rep dep := by
+    ∃ rep dep, (SequentialSearchContext.initial (fp := fp) sys).Invariants sys none rep dep := by
   have h : DedupFoldDescription
       (key := fun x : σ × Nat => fp.view x.1)
       (val := fun x => (LogEntry.init x.2 : LogEntry σₕ))
@@ -66,89 +66,63 @@ theorem SequentialSearchContext.initial_invs :
   generalize (initialLogAndRepresentativesSequential (fp := fp) sys.initStates) = res at h ⊢
   rcases h with ⟨reps, h0, h1, h2, h3, h4⟩ ; rcases res with ⟨len, states, log⟩
   dsimp only at * ; subst h0 ; simp at h3 h4
-  constructor ; on_goal 1=> constructor ; on_goal 1=> constructor
-  all_goals (try simp [SequentialSearchContext.isStableClosed, ← SizedQueue.mem_ofList]) ; (try solve | intros ; grind)
-  · intros ; subst_vars ; simp
-    simp only [Std.HashMap.mem_iff_isSome_getElem?, Option.isSome_iff_exists, h4]
-    grind
-  · grind [Std.HashMap.mem_iff_isSome_getElem?, Option.isSome_iff_exists]
+  let rep (a : σₕ) := (log[a]?).bind fun
+    | .init j => sys.initStates[j]?
+    | .step .. => none
+  exists rep, fun _ => 0 ; dsimp [rep]
+  constructor
+  on_goal 1=> constructor
+  all_goals (try simp [TerminationSound, StableClosed, ← SizedQueue.mem_ofList, Option.bind_eq_some_iff]) ; try grind
   · intros s hin ; simp only [Std.HashMap.mem_iff_isSome_getElem?, Option.isSome_iff_exists, h4]
     simp [List.mk_mem_zipIdx_iff_getElem?] at h2
     replace ⟨i, hi⟩ := List.getElem?_of_mem hin
     obtain ⟨a, ⟨j, hj⟩, heq⟩ := h2 _ _ hi
     exact ⟨.init j, a, j, hj, heq, rfl⟩
-  · simp only [Std.HashMap.mem_iff_isSome_getElem?, Option.isSome_iff_exists, h4]
-    grind
-  · let rep (a : σₕ) := (log[a]?).bind fun
-      | .init j => sys.initStates[j]?
-      | .step .. => none
-    exists rep, fun _ => 0 ; dsimp [rep]
-    refine ⟨by simp [TerminationSound], ?_, ?_⟩    -- no violation yet
-    on_goal 1=> constructor
-    all_goals (try simp [← SizedQueue.mem_ofList, Option.bind_eq_some_iff]) ; try grind
-    · intros ; subst_vars ; simp [h4] ; grind
+  · intros ; subst_vars ; simp [h4] ; grind
+  · simp [SizedQueue.toList, SizedQueue.ofList, List.pairwise_map, List.pairwise_of_forall]
+  · intro x s hx hnp ; simp [Option.bind_eq_some_iff, h4] at hx ; grind    -- all are still in the queue
 
-theorem SequentialSearchContextInvariants.setCancelled
-  {ctx : BaseSearchContext σₕ ν} {stats : T ActionStat} {log : Std.HashMap σₕ (LogEntry σₕ)}
-  {sq : SizedQueue (QueueItem σₕ σ)}
-  (h : SequentialSearchContextInvariants sys .none ⟨ctx, stats, log, sq⟩) :
-  SequentialSearchContextInvariants sys .none ⟨{ ctx with finished := some .cancelled }, stats, log, sq⟩ := by
-  rcases h with ⟨⟨h_q_sound, h_vis_sound⟩, h_init_incl, h_q_emp, h_closed⟩
-  constructor ; on_goal 1 => constructor
-  all_goals dsimp only at * ; try solve | assumption | grind
-
-theorem SequentialSearchContext.LogSound.setCancelled
+theorem SequentialSearchContext.Invariants.setCancelled
   {ctx : BaseSearchContext σₕ ν} {stats : T ActionStat} {log : Std.HashMap σₕ (LogEntry σₕ)}
   {sq : SizedQueue (QueueItem σₕ σ)}
   {rep : σₕ → Option σ} {dep : σₕ → Nat}
-  (h : SequentialSearchContext.LogSound sys ⟨ctx, stats, log, sq⟩ rep dep) :
-  SequentialSearchContext.LogSound sys ⟨{ ctx with finished := some .cancelled }, stats, log, sq⟩ rep dep := by
-  rcases h with ⟨_, hlog, hq⟩ ; exact ⟨by simp [TerminationSound], hlog, hq⟩
+  (h : SequentialSearchContext.Invariants sys none ⟨ctx, stats, log, sq⟩ rep dep) :
+  SequentialSearchContext.Invariants sys none ⟨{ ctx with finished := some .cancelled }, stats, log, sq⟩ rep dep :=
+  { h with stable_closed := trivial, termination_sound := trivial, terminate_empty_queue := by simp }
 
 /-- When finishing processing a state, we move from having that state `curr`
 in transit to having no state in transit, provided that `curr` has no violations
 and all its neighbors have been seen. -/
-theorem SequentialSearchContextInvariants.finish_stateInTransit
+theorem SequentialSearchContext.Invariants.finish_stateInTransit
   {sctx : SequentialSearchContext σ κ σₕ ν T}
-  {curr : σ}
-  (sctx_invs : SequentialSearchContextInvariants sys (.some curr) sctx)
+  {rep : σₕ → Option σ} {dep : σₕ → Nat} {fpSt : σₕ} {curr : σ}
+  (h : sctx.Invariants sys (some fpSt) rep dep)
+  (h_not_finished : sctx.base.finished = none)
+  (h_rep : rep fpSt = some curr) (h_dep : dep fpSt = sctx.base.currentFrontierDepth)
   (h_no_violations : (sys.expand curr).violations = [])
   (h_neighbors_seen : ∀ l v, (l, v) ∈ (sys.expand curr).succs →
     (fp.view v) ∈ sctx.log) :
-  SequentialSearchContextInvariants sys .none sctx := by
-  rcases sctx with ⟨ctx, stats, log, sq⟩ ; rcases sctx_invs with ⟨h1, h2, h3, h_closed⟩ ; dsimp only at *
-  constructor <;> try assumption
-  simp [SequentialSearchContext.isStableClosed] at h_closed ⊢
-  intro ha hb u h_reachable hc hd
-  by_cases heq : curr = u
-  on_goal 2=> grind
-  subst u
-  exact ⟨h_no_violations, h_neighbors_seen⟩
+  sctx.Invariants sys none rep dep := by
+  have h_closed := h.stable_closed
+  refine { h with stable_closed := ?_ }
+  rw [h_not_finished] at h_closed ⊢
+  intro x s hx hnp
+  by_cases heq : x = fpSt
+  · subst x ; obtain rfl := Option.some.inj (h_rep.symm.trans hx)
+    refine ⟨h_no_violations, fun l v hv => ?_⟩
+    have h1 : (rep (fp.view v)).isSome := by rw [← h.log_invs.rep_isSome_iff] ; grind
+    exact ⟨h1, h_dep ▸ h.dep_le _ h1⟩
+  · exact h_closed x s hx (by simp at hnp ⊢ ; exact ⟨Ne.symm heq, hnp⟩)
 
+/-- After a normal end, the search has seen all reachable states. -/
 theorem SequentialSearchContext.bfs_completeness
   {sctx : SequentialSearchContext σ κ σₕ ν T}
-  (sctx_invs : SequentialSearchContextInvariants sys .none sctx)
+  (h : ∃ rep dep, sctx.Invariants sys none rep dep)
   (h_explore_all : sctx.base.finished = some .normal)
-  (h_view_inj : Function.InjectiveOn fp.view sys.reachable) :
+  (h_view : sys.ViewCongruent σₕ) :
   ∀ s : σ, sys.reachable s → (fp.view s) ∈ sctx.log := by
-  rcases sctx with ⟨ctx, stats, log, sq⟩ ; rcases sctx_invs with ⟨⟨h_q_sound, h_vis_sound⟩, h_init_incl, h_q_emp, h_closed⟩ ; dsimp only at *
-  intro s h_reachable
-  induction h_reachable with
-  | init s h_s_in_initStates => grind   -- using the initial seen set
-  | step u v h_u_reach h_transition ih =>
-    -- The key is to apply `stable_closed`, but `grind` is too powerful
-    simp [SizedQueue.not_mem_iff_isEmpty] at h_q_emp ; grind
-
-theorem SequentialSearchContextInvariants.no_violations_of_normal
-  {sctx : SequentialSearchContext σ κ σₕ ν T}
-  (h_invs : SequentialSearchContextInvariants sys .none sctx)
-  (h_normal : sctx.base.finished = some .normal)
-  (h_inj : Function.InjectiveOn fp.view sys.reachable) :
-  ∀ s, sys.reachable s → (sys.expand s).violations = [] := by
-  intro s hs
-  have h_seen := SequentialSearchContext.bfs_completeness sys h_invs h_normal h_inj s hs
-  have h_empty := h_invs.terminate_empty_queue h_normal
-  exact (h_invs.stable_closed h_inj (.inl h_normal) s hs (by simp) h_seen
-    (fun d => (SizedQueue.not_mem_iff_isEmpty _).mp h_empty ⟨fp.view s, s, d⟩)).1
+  intro s hs ; obtain ⟨rep, dep, h⟩ := h
+  have h_closed := h.stable_closed ; rw [h_explore_all] at h_closed
+  exact Std.HashMap.mem_iff_isSome_getElem?.mpr (h_closed.isSome_of_reachable h.log_invs h_view hs)
 
 end Lace

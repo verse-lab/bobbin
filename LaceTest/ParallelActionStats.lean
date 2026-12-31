@@ -69,7 +69,7 @@ def checkSequential {κ : Type} {T : Type → Type} [BEq κ] [LabelTable κ T]
   let sctx := res.val.val
   check "sequential" label (LabelTable.toList (κ := κ) sctx.actionStats)
     (logLookup sctx.log)
-    (res.val.property.2.elim fun _ h => h.elim fun _ h => h.log_invs.acyclic)
+    (res.val.property.elim fun _ h => h.elim fun _ h => h.log_invs.acyclic)
 
 def checkParallel {κ : Type} {T : Type → Type} [BEq κ] [LabelTable κ T]
     (label : Fin nBits → κ) (numSubTasks : Nat) : IO Unit := do
@@ -81,7 +81,7 @@ def checkParallel {κ : Type} {T : Type → Type} [BEq κ] [LabelTable κ T]
     (LabelTable.toList (κ := κ)
       (LabelTable.zipWith (κ := κ) ActionStat.mk mctx.statesGenerated mctx.distinctStates))
     mctx.globalSeen.get?
-    (res.val.property.2.elim fun _ h => h.elim fun _ h => h.log_invs.acyclic)
+    (res.val.property.elim fun _ h => h.elim fun _ h => h.log_invs.acyclic)
 
 -- The statistics of `Fin nBits` labels are in the vector above; those of `Nat` labels are in Lace's
 -- own table, a hash map.

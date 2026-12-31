@@ -49,12 +49,12 @@ theorem findReachableThen_eq_finish
   unfold findReachableThen ; split
   · obtain ⟨⟨mctx, _⟩, h_eq, h⟩ := breadthFirstSearchParallel_eq_some (T := T)
       (Shard := ShardOf (LogEntry σₕ)) h_finite
-    rw [h_eq]
-    exact ⟨_, searchResult_sound sys _ _ _ _ _ mctx.property.1.no_violations_of_normal,
+    rw [h_eq] ; obtain ⟨_, _, hinv⟩ := mctx.property
+    exact ⟨_, searchResult_sound sys _ _ _ _ _ hinv.log_invs hinv.stable_closed,
       searchResult_isConclusive sys h, h_keeping⟩
   · obtain ⟨⟨sctx, _⟩, h_eq, h⟩ := breadthFirstSearchSequential_eq_some (T := T) h_finite
-    rw [h_eq]
-    exact ⟨_, searchResult_sound sys _ _ _ _ _ (sctx.property.1.no_violations_of_normal sys),
+    rw [h_eq] ; obtain ⟨_, _, hinv⟩ := sctx.property
+    exact ⟨_, searchResult_sound sys _ _ _ _ _ hinv.log_invs hinv.stable_closed,
       searchResult_isConclusive sys h, h_keeping⟩
 
 /-- The search has the same value whatever order `partial_fixpoint` works with, while the value of a loop
