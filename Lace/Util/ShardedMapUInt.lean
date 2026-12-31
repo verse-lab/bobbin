@@ -67,7 +67,8 @@ theorem mem_insert {s : S} {x k : α} {v : β} : k ∈ insert s x v ↔ (x == k)
 
 end MapShard
 
-/-- `Std.HashMap` as the map type of shards. -/
+/-- `Std.HashMap` as the map type of shards. Every layer of a parallel search copies the bucket arrays
+of the shards it adds to, so use it only for models with few layers. -/
 instance [BEq α] [Hashable α] [LawfulBEq α] [LawfulHashable α] : MapShard α β (HashMap α β) where
   empty := HashMap.emptyWithCapacity 8
   insert s k v := s.insert k v
@@ -106,7 +107,9 @@ instance [Ord α] [TransOrd α] [BEq α] [LawfulBEqOrd α] [LawfulBEq α] [Hasha
   get?_insert := by intros ; rw [TreeMap.getElem?_insert] ; simp only [LawfulBEqCmp.compare_eq_iff_beq]
 
 /-- A verified HAMT map (`VerifiedHAMT.Map`) as the map type of shards. It hashes with
-`HAMTShard.hashable` so the shard and the HAMT use different bits of the hash. -/
+`HAMTShard.hashable` so the shard and the HAMT use different bits of the hash. It is slow if the keys
+are small numbers, whose hashes differ only in bits that it does not look at: see
+docs/about-fingerprint.md. -/
 abbrev HAMTMapShard (α : Type u) [BEq α] [Hashable α] (β : Type v) : Type (max u v) :=
   @VerifiedHAMT.Map α β _ (HAMTShard.hashable α)
 

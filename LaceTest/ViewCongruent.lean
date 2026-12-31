@@ -23,7 +23,7 @@ def search [BEq κ] [Hashable κ] [fp : StateFingerprint σ σₕ] (sys : System
     IO ({ _n : Nat // ∀ s, sys.reachable s → (sys.expand s).violations = [] } ⊕
       { t : Trace σ κ // ∀ t' : Trace σ κ, t'.isValid sys →
         (sys.expand t'.lastState).violations ≠ [] → t.length ≤ t'.length }) :=
-  findReachableThen (ShardOf := fun V => Std.HashMap σₕ V) (monitor := {}) sys cfg fun
+  findReachableThen (ShardOf := HAMTMapShard σₕ) (monitor := {}) sys cfg fun
     | .normal n, sound => return .inl ⟨n, sound h⟩
     | .foundViolation _ _ t, sound => return .inr ⟨t, sound.2.2 h⟩
     | .cancelled, _ | .reachedDepthBound .., _ => throw (IO.userError "the search did not finish")
@@ -33,36 +33,38 @@ def search [BEq κ] [Hashable κ] [fp : StateFingerprint σ σₕ] (sys : System
 namespace Lengths
 
 /-- The executions `0 → 1 → 2 → 3` and `4 → 5`. Both end with a violation. -/
-def sys : System Nat Unit String where
-  initStates := [0, 4]
-  expand s := if s = 3 ∨ s = 5 then ⟨[], ["end"]⟩ else ⟨[((), s + 1)], []⟩
+def sys : System Exact.Count Unit String where
+  initStates := [⟨0⟩, ⟨4⟩]
+  expand s := if s.val = 3 ∨ s.val = 5 then ⟨[], ["end"]⟩ else ⟨[((), ⟨s.val + 1⟩)], []⟩
 
 #eval do
   for cfg in configs do
     let result ← search (fp := Exact.fingerprint) sys (.of_injectiveOn fun _ _ _ _ h => h) cfg
-    unless result matches .inr ⟨.step (.init 1 4) 0 () 5, _⟩ do
+    unless result matches .inr ⟨.step (.init 1 ⟨4⟩) 0 () ⟨5⟩, _⟩ do
       throw (IO.userError s!"{repr cfg}: expected the trace from 4 to 5")
 
 /-- With this view, `4` collides with `0`, and `5` with `1`. -/
 @[instance_reducible]
-def collision : StateFingerprint Nat Nat := { Exact.fingerprint with view s := s % 4 }
+def collision : StateFingerprint Exact.Count Exact.Count :=
+  { Exact.fingerprint with view s := ⟨s.val % 4⟩ }
 
-theorem reachable_1 : sys.reachable 1 :=
-  .step (sys := sys) (l := ()) 0 1 (.init _ (by simp [sys])) (by simp [sys])
+theorem reachable_1 : sys.reachable ⟨1⟩ :=
+  .step (sys := sys) (l := ()) ⟨0⟩ ⟨1⟩ (.init _ (by simp [sys])) (by simp [sys])
 
-theorem reachable_5 : sys.reachable 5 :=
-  .step (sys := sys) (l := ()) 4 5 (.init _ (by simp [sys])) (by simp [sys])
+theorem reachable_5 : sys.reachable ⟨5⟩ :=
+  .step (sys := sys) (l := ()) ⟨4⟩ ⟨5⟩ (.init _ (by simp [sys])) (by simp [sys])
 
 -- So the premise of the guarantee fails,
-example : ¬ sys.ViewCongruent (fp := collision) Nat :=
+example : ¬ sys.ViewCongruent (fp := collision) Exact.Count :=
   fun h => absurd ((h _ _ reachable_5 reachable_1 rfl).1 (by simp [sys])) (by simp [sys])
 
 -- and so does its conclusion: the search drops `4`, and finds only the longer trace.
 #eval do
   for cfg in configs do
-    let result ← findReachableThen (m := IO) (fp := collision) (ShardOf := fun V => Std.HashMap Nat V)
+    let result ← findReachableThen (m := IO) (fp := collision) (ShardOf := HAMTMapShard Exact.Count)
       (monitor := {}) sys cfg fun result _ => pure result
-    unless result matches .foundViolation 3 _ (.step (.step (.step (.init 0 0) 0 () 1) 0 () 2) 0 () 3) do
+    unless result matches .foundViolation ⟨3⟩ _
+        (.step (.step (.step (.init 0 ⟨0⟩) 0 () ⟨1⟩) 0 () ⟨2⟩) 0 () ⟨3⟩) do
       throw (IO.userError s!"{repr cfg}: expected the trace from 0 to 3, but got {repr result}")
 
 end Lengths

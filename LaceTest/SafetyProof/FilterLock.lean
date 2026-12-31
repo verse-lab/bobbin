@@ -57,7 +57,7 @@ Keep such a search a function. A constant, such as `def proof := prove none 6`, 
 each time Lean loads the machine code of this file. -/
 def prove (cfg : Option ParallelConfig) (n : Nat) :
     Option (PLift (∀ s, (lock n).reachable s → s.Exclusive)) :=
-  findReachableThen (σₕ := State n) (ShardOf := fun V => Std.HashMap (State n) V) (monitor := {})
+  findReachableThen (σₕ := State n) (ShardOf := HAMTMapShard (State n)) (monitor := {})
     (lock n) cfg fun
     | .normal _, sound => some ⟨fun s h => by
         simpa [lock] using sound (.of_injectiveOn fun _ _ _ _ h => h) s h⟩
@@ -90,7 +90,7 @@ info: 'FilterLock.exclusive_5' depends on axioms: [propext,
 --   it 8 s and 4 GB; `lock 5` has 11365 states.
 example (cfg : ParallelConfig)
     (ctx : LawfulMapReduceSearchContextMain (T := LabelHashMap (Fin 5))
-      (Shard := Std.HashMap (State 5) (LogEntry (State 5))) (numShards := cfg.numShards) (lock 5)) :
+      (Shard := HAMTMapShard (State 5) (LogEntry (State 5))) (numShards := cfg.numShards) (lock 5)) :
     (breadthFirstSearchParallel.loop (m := Option) (monitor := {}) (lock 5) cfg
       ctx.setCancelled.val 0).isSome = true := by
   fail_if_success rfl

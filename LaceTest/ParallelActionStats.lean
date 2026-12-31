@@ -18,7 +18,11 @@ namespace ParallelActionStats
 has `d` predecessors, so the chunks of a frontier share many successors. -/
 abbrev nBits := 8
 
-instance fingerprint : StateFingerprint Nat Nat where
+structure Mask where
+  bits : Nat
+deriving DecidableEq, Hashable
+
+instance fingerprint : StateFingerprint Mask Mask where
   beq := BEq.beq
   rfl := BEq.rfl
   eq_of_beq := LawfulBEq.eq_of_beq
@@ -26,10 +30,10 @@ instance fingerprint : StateFingerprint Nat Nat where
   view s := s
 
 /-- The system, with `label i` as the label of setting bit `i`. -/
-def sys {κ : Type} (label : Fin nBits → κ) : System Nat κ Empty where
-  initStates := [0]
+def sys {κ : Type} (label : Fin nBits → κ) : System Mask κ Empty where
+  initStates := [⟨0⟩]
   expand s := ⟨(List.finRange nBits).filterMap fun (i : Fin nBits) =>
-    if s.testBit i.val then none else some (label i, s ||| (1 <<< i.val)), []⟩
+    if s.bits.testBit i.val then none else some (label i, ⟨s.bits ||| (1 <<< i.val)⟩), []⟩
 
 /-- A table that a frontend supplies for its own labels: a vector with an entry for each of them. -/
 instance : LabelTable (Fin nBits) (Vector · nBits) where
@@ -44,12 +48,12 @@ def expect (message : String) (cond : Bool) : IO Unit :=
 /-- Replay the log to check which label first reached each state. The fingerprints here are the
 states themselves. Each label generates a post-state from each state without its bit. -/
 def check {κ : Type} [BEq κ] (search : String) (label : Fin nBits → κ)
-    (stats : List (κ × ActionStat)) (look : LogLookup Nat) (h : look.Acyclic) : IO Unit := do
+    (stats : List (κ × ActionStat)) (look : LogLookup Mask) (h : look.Acyclic) : IO Unit := do
   let mut labels := []
   for s in [1:2 ^ nBits] do
-    let some (.step _ _ l last) := recoverTrace? (sys label) look h s
+    let some (.step _ _ l last) := recoverTrace? (sys label) look h ⟨s⟩
       | throw (IO.userError s!"{search}: missing trace for state {s}")
-    expect s!"{search}: trace for state {s} ends at {last}" (last == s)
+    expect s!"{search}: trace for state {s} ends at {last.bits}" (last == ⟨s⟩)
     labels := l :: labels
   let mut total := 0
   for i in List.finRange nBits do
@@ -74,7 +78,7 @@ def checkSequential {κ : Type} {T : Type → Type} [BEq κ] [LabelTable κ T]
 def checkParallel {κ : Type} {T : Type → Type} [BEq κ] [LabelTable κ T]
     (label : Fin nBits → κ) (numSubTasks : Nat) : IO Unit := do
   let res ← breadthFirstSearchParallel (fp := fingerprint) (T := T) (monitor := {})
-    (Shard := Std.HashMap Nat (LogEntry Nat)) (sys label)
+    (Shard := Std.HashMap Mask (LogEntry Mask)) (sys label)
     { numSubTasks, thresholdToParallel := 1 }
   let mctx := res.val.val
   check s!"parallel, {numSubTasks} workers" label

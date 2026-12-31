@@ -17,7 +17,7 @@ variable {σ κ σₕ ν : Type} {T : Type → Type} [LabelTable κ T] [fp : Sta
   (h_finite : sys.HasFiniteReachableFingerprints σₕ)
 
 def search : Option { result : Result σ κ σₕ ν // ResultSound sys result } :=
-  findReachableThen (ShardOf := fun V => Std.HashMap σₕ V) (monitor := {}) sys cfg
+  findReachableThen (ShardOf := HAMTMapShard σₕ) (monitor := {}) sys cfg
     fun result sound => some ⟨result, sound⟩
 
 include h_finite in
@@ -40,16 +40,15 @@ def decideSafe (h_inj : Lace.Function.InjectiveOn fp.view sys.reachable) :
 
 end Decide
 
-theorem counter_mem_range (n s : Nat) (h : (Exact.counter (n + 1)).reachable s) :
-    Exact.fingerprint.view s ∈ List.range (n + 1) := by
-  refine List.mem_range.mpr ?_
-  change s < n + 1
+theorem counter_mem_range (n : Nat) (s : Exact.Count) (h : (Exact.counter (n + 1)).reachable s) :
+    Exact.fingerprint.view s ∈ (List.range (n + 1)).map Exact.Count.mk := by
+  refine List.mem_map.mpr ⟨s.val, List.mem_range.mpr ?_, rfl⟩
   cases h with
   | init _ h => simp_all [Exact.counter]
   | step s _ _ h => simp_all [Exact.counter] ; exact Nat.mod_lt _ (Nat.succ_pos n)
 
 theorem counter_finite (n : Nat) :
-    (Exact.counter (n + 1)).HasFiniteReachableFingerprints Nat (fp := Exact.fingerprint) :=
+    (Exact.counter (n + 1)).HasFiniteReachableFingerprints Exact.Count (fp := Exact.fingerprint) :=
   ⟨_, counter_mem_range n⟩
 
 #eval show IO Unit from do
@@ -129,8 +128,8 @@ example {σ : Type} [Hashable σ] (sys : System σ Unit String) (cfg : Option Pa
     [Monitor Unit IO] (finish : (result : Result σ Unit UInt64 String) → ResultSound sys result → IO Unit)
     (e : IO.Error) :
     @findReachableThen _ _ _ _ _ IO _ _ (orderWith e) (orderWith_mono e) _ _ sys _
-      (fun V => Std.HashMap UInt64 V) _ _ cfg _ finish =
-      findReachableThen (ShardOf := fun V => Std.HashMap UInt64 V) sys cfg finish :=
+      (TreeMapShard UInt64) _ _ cfg _ finish =
+      findReachableThen (ShardOf := TreeMapShard UInt64) sys cfg finish :=
   findReachableThen_order_irrel sys cfg (StateFingerprint.ofHash_finite sys) finish ..
 
 end Order
@@ -152,14 +151,14 @@ example (n : Nat) [Monitor Unit IO] (g) (t : Nat) :
         ⟨.initial _, SequentialSearchContext.initial_invs _⟩ t := by
   have := breadthFirstSearchSequential.loop_initial_eq_repeat (m := IO) (T := LabelHashMap Unit)
     (updateTimeInterval := 1000) (counter_mem_range n) g t
-  rwa [List.length_range] at this
+  rwa [List.length_map, List.length_range] at this
 
 -- With hashes as fingerprints, some number of layers is enough for any system.
 example {m : Type → Type} [Monad m] [MonadTaskSpawn m] [∀ α, CCPO (m α)] [MonoBind m] {σ : Type} [Hashable σ]
     (sys : System σ Unit String) (cfg : ParallelConfig) [Monitor Unit m] :
     ∃ n, ∀ g mctx t,
       breadthFirstSearchParallel.loop (m := m) (T := LabelHashMap Unit) (fp := .ofHash σ)
-          (Shard := Std.HashMap UInt64 (LogEntry UInt64)) sys cfg mctx t =
+          (Shard := TreeMapShard UInt64 (LogEntry UInt64)) sys cfg mctx t =
         Nat.repeat (breadthFirstSearchParallel.loop.body (fp := .ofHash σ) sys cfg) n g mctx t :=
   let ⟨L, hL⟩ := StateFingerprint.ofHash_finite sys
   ⟨L.length + 2, breadthFirstSearchParallel.loop_eq_repeat (fp := .ofHash σ) hL⟩

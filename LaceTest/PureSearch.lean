@@ -18,14 +18,14 @@ namespace PureSearch
 /-- Search `sys` in `m`, and return the result with its proof. -/
 def search {m : Type → Type} [Monad m] [MonadTaskSpawn m]
     [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
-    (monitor : Monitor Unit m) (sys : System Nat Unit String) (cfg : Option ParallelConfig) :
-    m { result : Result Nat Unit Nat String // ResultSound sys result } :=
-  findReachableThen (fp := Exact.fingerprint) (ShardOf := fun V => Std.HashMap Nat V)
+    (monitor : Monitor Unit m) (sys : System Exact.Count Unit String) (cfg : Option ParallelConfig) :
+    m { result : Result Exact.Count Unit Exact.Count String // ResultSound sys result } :=
+  findReachableThen (fp := Exact.fingerprint) (ShardOf := HAMTMapShard Exact.Count)
     (monitor := monitor) sys cfg fun result sound => pure ⟨result, sound⟩
 
 /-! ### From a result to a theorem -/
 
-theorem safe_of_normal {sys : System Nat Unit String} {cfg : Option ParallelConfig}
+theorem safe_of_normal {sys : System Exact.Count Unit String} {cfg : Option ParallelConfig}
     (h : (search (m := Option) {} sys cfg).any (·.val matches .normal _)) :
     ∀ s, sys.reachable s → (sys.expand s).violations = [] := by
   obtain ⟨⟨result, sound⟩, -, h⟩ := (Option.any_eq_true ..).mp h

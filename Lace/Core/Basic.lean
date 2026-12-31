@@ -38,9 +38,9 @@ instance StateFingerprint.ofHash (σ : Type) [Hashable σ] : StateFingerprint σ
 /-- The hash as a 63-bit natural number. On 64-bit platforms a `Nat` below 2⁶³ is a tagged scalar,
 so storing it in a polymorphic container (the log, the seen set, a queue item) allocates nothing,
 whereas a `UInt64` there is a separate heap object. Clearing the top bit keeps the value below 2⁶³,
-above which `UInt64.toNat` allocates. It must be the top bit: a state with a single field hashes to
-that field's own, unmixed hash (an enum constructor's index, a `Fin`'s value), whose information is
-in the low bits, so shifting out the lowest bit would give distinct states the same fingerprint.
+above which `UInt64.toNat` allocates. It must be the top bit: some types have an unmixed hash (an enum
+constructor's index, the value of a `Nat` or a `Fin`), whose information is in the low bits, so
+shifting out the lowest bit would give distinct states the same fingerprint.
 (On 32-bit platforms only values below 2³¹ are scalars.) -/
 instance StateFingerprint.ofHashNat (σ : Type) [Hashable σ] : StateFingerprint σ Nat where
   beq := BEq.beq

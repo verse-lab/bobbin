@@ -146,7 +146,8 @@ theorem Model.no_problem {m : Model σ}
 
 - `σₕ`, the type of the fingerprints by which the search tells states apart, here the states
   themselves,
-- `ShardOf`, the type of map in which a parallel search keeps what it has seen,
+- `ShardOf`, the type of map in which a parallel search keeps what it has seen;
+  docs/performance-hints.md says how to choose it,
 - `monitor`, which shows the progress and can stop the search, or `{}` to do neither,
 - the `System`,
 - `none` for the sequential search, or `some { numSubTasks := n }` for `n` workers.
@@ -175,7 +176,7 @@ instance : StateView σ σ := ⟨id⟩
 
 def Model.check [BEq σ] [LawfulBEq σ] [Hashable σ] [LawfulHashable σ] (m : Model σ)
     (cfg : Option ParallelConfig) (monitor : Monitor String IO := {}) : IO (Verdict m) :=
-  findReachableThen (σₕ := σ) (ShardOf := fun V => Std.HashMap σ V) (monitor := monitor)
+  findReachableThen (σₕ := σ) (ShardOf := HAMTMapShard σ) (monitor := monitor)
     m.toSystem cfg fun
     | .normal _, sound =>
       return .safe fun _ => m.no_problem (sound (.of_injectiveOn fun _ _ _ _ h => h))
@@ -211,11 +212,17 @@ def monitor (token : IO.CancelToken) : Monitor String IO where
 
 /-! ### Tests -/
 
+/-- A state with one variable. A bare `Nat` would do, but its hash is a poor one, which can make a
+search slow: see docs/about-fingerprint.md. -/
+structure State where
+  x : Nat
+deriving DecidableEq, Hashable, Repr
+
 /-- Count to 2, and then do `last`. The states up to `max` satisfy the invariant. -/
-def counter (last : Except String (Option Nat)) (max : Nat := 2) : Model Nat where
-  init := [0]
-  actions := [⟨"next", fun s => if s < 2 then .ok (some (s + 1)) else last⟩]
-  invariants := [("small", (· ≤ max))]
+def counter (last : Except String (Option State)) (max : Nat := 2) : Model State where
+  init := [⟨0⟩]
+  actions := [⟨"next", fun s => if s.x < 2 then .ok (some ⟨s.x + 1⟩) else last⟩]
+  invariants := [("small", (·.x ≤ max))]
 
 /-- The sequential search, and the parallel one with two workers from the first round on. -/
 def configs : List (Option ParallelConfig) :=
@@ -224,10 +231,10 @@ def configs : List (Option ParallelConfig) :=
 #eval show IO Unit from do
   for cfg in configs do
     for (model, expected) in [
-        (counter (.ok (some 0)), "no problem"),
-        (counter (.ok none), "deadlock\n0\nnext: 1\nnext: 2"),
-        (counter (.error "overflow"), "overflow\n0\nnext: 1\nnext: 2"),
-        (counter (.ok (some 0)) (max := 0), "small is false\n0\nnext: 1")] do
+        (counter (.ok (some ⟨0⟩)), "no problem"),
+        (counter (.ok none), "deadlock\n{ x := 0 }\nnext: { x := 1 }\nnext: { x := 2 }"),
+        (counter (.error "overflow"), "overflow\n{ x := 0 }\nnext: { x := 1 }\nnext: { x := 2 }"),
+        (counter (.ok (some ⟨0⟩)) (max := 0), "small is false\n{ x := 0 }\nnext: { x := 1 }")] do
       let report := (← model.check cfg).report
       unless report == expected do
         throw (IO.userError s!"{repr cfg}: expected\n{expected}\nbut got\n{report}")
@@ -240,7 +247,7 @@ def configs : List (Option ParallelConfig) :=
   for cfg in configs do
     -- With this clock, the search polls the token after its first step.
     let monitor := { monitor token with now := pure 60000 }
-    unless (← (counter (.ok (some 0))).check cfg monitor) matches .cancelled do
+    unless (← (counter (.ok (some ⟨0⟩))).check cfg monitor) matches .cancelled do
       throw (IO.userError s!"{repr cfg}: the token did not stop the search")
 
 end Frontend

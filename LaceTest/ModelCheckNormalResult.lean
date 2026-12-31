@@ -21,8 +21,14 @@ def configs : List (Option ParallelConfig) :=
 
 namespace Exact
 
+/-- A number in a structure, since the hash of a bare `Nat` is a poor one: see
+docs/about-fingerprint.md. -/
+structure Count where
+  val : Nat
+deriving DecidableEq, Hashable, Repr
+
 /-- The view is the state itself. -/
-instance fingerprint : StateFingerprint Nat Nat where
+instance fingerprint : StateFingerprint Count Count where
   beq := BEq.beq
   rfl := BEq.rfl
   eq_of_beq := LawfulBEq.eq_of_beq
@@ -30,14 +36,14 @@ instance fingerprint : StateFingerprint Nat Nat where
   view s := s
 
 /-- A counter modulo `n`. Only the state `7` has a violation, and it is reachable iff `7 < n`. -/
-def counter (n : Nat) : System Nat Unit String where
-  initStates := [0]
-  expand s := ⟨[((), (s + 1) % n)], if s = 7 then ["seven"] else []⟩
+def counter (n : Nat) : System Count Unit String where
+  initStates := [⟨0⟩]
+  expand s := ⟨[((), ⟨(s.val + 1) % n⟩)], if s.val = 7 then ["seven"] else []⟩
 
 /-- Search `sys`, and return what a normal result proves, or else the state with a violation. -/
-def search (sys : System Nat Unit String) (cfg : Option ParallelConfig) :
-    IO (Except (Option Nat) (PLift (∀ s, sys.reachable s → (sys.expand s).violations = []))) :=
-  findReachableThen (σₕ := Nat) (ShardOf := fun V => Std.HashMap Nat V) (monitor := {}) sys cfg fun
+def search (sys : System Count Unit String) (cfg : Option ParallelConfig) :
+    IO (Except (Option Count) (PLift (∀ s, sys.reachable s → (sys.expand s).violations = []))) :=
+  findReachableThen (σₕ := Count) (ShardOf := HAMTMapShard Count) (monitor := {}) sys cfg fun
     | .normal _, sound => pure (.ok ⟨sound (.of_injectiveOn fun _ _ _ _ h => h)⟩)
     | .foundViolation _ _ t, _ => pure (.error (some t.lastState))
     | _, _ => pure (.error none)
@@ -46,7 +52,7 @@ def search (sys : System Nat Unit String) (cfg : Option ParallelConfig) :
   for cfg in configs do
     unless (← search (counter 5) cfg) matches .ok _ do
       throw (IO.userError s!"{repr cfg}: no proof for the counter modulo 5")
-    unless (← search (counter 9) cfg) matches .error (some 7) do
+    unless (← search (counter 9) cfg) matches .error (some ⟨7⟩) do
       throw (IO.userError s!"{repr cfg}: the counter modulo 9 has a violation at 7")
 
 end Exact
@@ -92,7 +98,7 @@ example : ¬ ∀ s, sys.reachable s → (sys.expand s).violations = [] :=
 -- The search drops `bad`, the second state with its fingerprint, and ends normally.
 #eval do
   for cfg in configs do
-    let result ← findReachableThen (m := IO) (σₕ := Bool) (ShardOf := fun V => Std.HashMap Bool V)
+    let result ← findReachableThen (m := IO) (σₕ := Bool) (ShardOf := TreeMapShard Bool)
       (monitor := {}) sys cfg fun result _ => pure result
     unless result matches .normal 2 do
       throw (IO.userError s!"{repr cfg}: expected a normal result with 2 states")

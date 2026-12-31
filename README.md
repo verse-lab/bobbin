@@ -21,7 +21,7 @@ def counter : System Nat Unit String where
   expand s := ⟨[((), (s + 1) % 9)], if s = 7 then ["seven"] else []⟩
 
 -- Up to 4 workers; `none` instead of `some …` runs the sequential search.
-#eval findReachableThen (m := IO) (σₕ := Nat) (ShardOf := fun V => Std.HashMap Nat V)
+#eval findReachableThen (m := IO) (σₕ := Nat) (ShardOf := TreeMapShard Nat)
   (monitor := {}) counter (some { numSubTasks := 4 })
   fun result _proof => IO.println (repr result)
 ```
