@@ -16,16 +16,21 @@ completeness (it drops a state), never the soundness of the trace it reports. -/
 
 variable {σ κ σₕ ν : Type} (sys : System σ κ ν)
 
+/-- Each `step` entry of the log leads to a state nearer to an initial state, by some measure `dep`. -/
+def LogLookup.Acyclic (look : LogLookup σₕ) : Prop :=
+  ∃ dep : σₕ → Nat, ∀ x p i, look x = some (.step p i) → dep p < dep x
+
 /-- The path recorded in the log from `x` back to an initial state: the position of that
 initial state in `sys.initStates`, then the position of each transition among the successors of
-its pre-state, in path order. Looks only at the log, and needs no bound on the length of the path:
-`retrace_rebuild` shows it terminates on a log that satisfies the invariant. -/
-def retrace (look : LogLookup σₕ) (x : σₕ) (acc : List Nat) : Option (Nat × List Nat) :=
-  match look x with
+its pre-state, in path order. Looks only at the log. -/
+def retrace (look : LogLookup σₕ) (h : look.Acyclic) (x : σₕ) (acc : List Nat) :
+    Option (Nat × List Nat) :=
+  match _ : look x with
   | some (.init i) => some (i, acc)
-  | some (.step p i) => retrace look p (i :: acc)
+  | some (.step p i) => retrace look h p (i :: acc)
   | none => none
-partial_fixpoint
+termination_by h.choose x
+decreasing_by exact h.choose_spec _ _ _ ‹_›
 
 /-- Extend `t` by re-executing the system along `path`. -/
 def rebuildFrom (path : List Nat) (t : Trace σ κ) : Option (Trace σ κ) :=
@@ -40,8 +45,8 @@ def rebuild (initIdx : Nat) (path : List Nat) : Option (Trace σ κ) := do
 
 /-- The trace from an initial state to the state the search explored for `x`, as the log
 records it. Pure; `recoverTrace` is the version that cannot fail. -/
-def recoverTrace? (look : LogLookup σₕ) (x : σₕ) : Option (Trace σ κ) :=
-  (retrace look x []).bind fun (i, path) => rebuild sys i path
+def recoverTrace? (look : LogLookup σₕ) (h : look.Acyclic) (x : σₕ) : Option (Trace σ κ) :=
+  (retrace look h x []).bind fun (i, path) => rebuild sys i path
 
 /-! ### Validity of rebuilt traces, unconditionally -/
 
@@ -62,8 +67,8 @@ theorem rebuild_isValid {initIdx : Nat} {path : List Nat} {t : Trace σ κ}
   obtain ⟨s, hs, h⟩ := Option.bind_eq_some_iff.mp h
   exact rebuildFrom_isValid sys _ (.init initIdx s) _ hs h
 
-theorem recoverTrace?_isValid {look : LogLookup σₕ} {x : σₕ} {t : Trace σ κ}
-    (h : recoverTrace? sys look x = some t) : t.isValid sys := by
+theorem recoverTrace?_isValid {look : LogLookup σₕ} {hl : look.Acyclic} {x : σₕ} {t : Trace σ κ}
+    (h : recoverTrace? sys look hl x = some t) : t.isValid sys := by
   unfold recoverTrace? at h
   simp only [Option.bind_eq_some_iff] at h
   obtain ⟨⟨i, path⟩, _, h⟩ := h
@@ -73,6 +78,11 @@ theorem recoverTrace?_isValid {look : LogLookup σₕ} {x : σₕ} {t : Trace σ
 
 variable [fp : StateFingerprint σ σₕ]
 
+/-- A log that satisfies the invariant is acyclic. -/
+theorem LogInvariants.acyclic {sys : System σ κ ν} {look : LogLookup σₕ} {rep : σₕ → Option σ}
+    {dep : σₕ → Nat} (h : LogInvariants sys look rep dep) : look.Acyclic :=
+  ⟨dep, fun x p i hx => (h.step_ok x p i hx).1⟩
+
 /-- Under the invariant, retracing `x` succeeds, and rebuilding the path ends at the
 representative of `x`. By induction on a bound on `dep x`. -/
 theorem retrace_rebuild {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat}
@@ -80,7 +90,7 @@ theorem retrace_rebuild {look : LogLookup σₕ} {rep : σₕ → Option σ} {de
     ∀ (e : LogEntry σₕ) (x : σₕ) (acc : List Nat),
       look x = some e →
       ∃ i path t s,
-        retrace look x acc = some (i, path ++ acc) ∧
+        retrace look h.acyclic x acc = some (i, path ++ acc) ∧
         rebuild sys i path = some t ∧
         rep x = some s ∧ t.lastState = s := by
   rcases h with ⟨rep_fp, rep_mem, init_ok, step_ok⟩
@@ -117,7 +127,7 @@ theorem retrace_rebuild {look : LogLookup σₕ} {rep : σₕ → Option σ} {de
 
 theorem recoverTrace?_complete {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat}
     (h : LogInvariants sys look rep dep) {x : σₕ} (hx : (look x).isSome) :
-    ∃ t s, recoverTrace? sys look x = some t ∧ rep x = some s ∧ t.lastState = s := by
+    ∃ t s, recoverTrace? sys look h.acyclic x = some t ∧ rep x = some s ∧ t.lastState = s := by
   rw [Option.isSome_iff_exists] at hx
   obtain ⟨e, he⟩ := hx
   obtain ⟨i, path, t, s, hret, hreb, hs, hlast⟩ := retrace_rebuild sys h e x [] he
@@ -127,7 +137,7 @@ theorem recoverTrace?_complete {look : LogLookup σₕ} {rep : σₕ → Option 
 says the log records such a trace. -/
 def recoverTrace (look : LogLookup σₕ) (x : σₕ)
     (h : ∃ rep dep, LogInvariants sys look rep dep) (hx : (look x).isSome) : Trace σ κ :=
-  (recoverTrace? sys look x).get (by
+  (recoverTrace? sys look (h.elim fun _ h => h.elim fun _ h => h.acyclic) x).get (by
     obtain ⟨rep, dep, h⟩ := h
     obtain ⟨t, _, ht, -⟩ := recoverTrace?_complete sys h hx
     simp [ht])

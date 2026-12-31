@@ -44,10 +44,10 @@ def expect (message : String) (cond : Bool) : IO Unit :=
 /-- Replay the log to check which label first reached each state. The fingerprints here are the
 states themselves. Each label generates a post-state from each state without its bit. -/
 def check {κ : Type} [BEq κ] (search : String) (label : Fin nBits → κ)
-    (stats : List (κ × ActionStat)) (look : LogLookup Nat) : IO Unit := do
+    (stats : List (κ × ActionStat)) (look : LogLookup Nat) (h : look.Acyclic) : IO Unit := do
   let mut labels := []
   for s in [1:2 ^ nBits] do
-    let some (.step _ _ l last) := recoverTrace? (sys label) look s
+    let some (.step _ _ l last) := recoverTrace? (sys label) look h s
       | throw (IO.userError s!"{search}: missing trace for state {s}")
     expect s!"{search}: trace for state {s} ends at {last}" (last == s)
     labels := l :: labels
@@ -69,6 +69,7 @@ def checkSequential {κ : Type} {T : Type → Type} [BEq κ] [LabelTable κ T]
   let sctx := res.val.val
   check "sequential" label (LabelTable.toList (κ := κ) sctx.actionStats)
     (logLookup sctx.log)
+    (res.val.property.2.elim fun _ h => h.elim fun _ h => h.log_invs.acyclic)
 
 def checkParallel {κ : Type} {T : Type → Type} [BEq κ] [LabelTable κ T]
     (label : Fin nBits → κ) (numSubTasks : Nat) : IO Unit := do
@@ -80,6 +81,7 @@ def checkParallel {κ : Type} {T : Type → Type} [BEq κ] [LabelTable κ T]
     (LabelTable.toList (κ := κ)
       (LabelTable.zipWith (κ := κ) ActionStat.mk mctx.statesGenerated mctx.distinctStates))
     mctx.globalSeen.get?
+    (res.val.property.2.elim fun _ h => h.elim fun _ h => h.log_invs.acyclic)
 
 -- The statistics of `Fin nBits` labels are in the vector above; those of `Nat` labels are in Lace's
 -- own table, a hash map.
