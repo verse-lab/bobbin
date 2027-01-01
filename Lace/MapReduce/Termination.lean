@@ -56,10 +56,11 @@ theorem LawfulMapReduceSearchContextMain.wellFounded {numShards : PosUSize}
 section Recursion
 
 variable {m : Type → Type} [Monad m] [MonadTaskSpawn m] [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
-  {cfg : ParallelConfig} [monitor : Monitor κ m]
+  {cfg : ParallelConfig} [monitor : Monitor κ m (ReportSound σₕ sys)]
 
+variable (sys cfg) in
 /-- The body of `loop`, with the recursive call as a parameter. -/
-noncomputable def breadthFirstSearchParallel.loop.body (sys : System σ κ ν) (cfg : ParallelConfig) :=
+noncomputable def breadthFirstSearchParallel.loop.body :=
   bodyOf (loop (T := T) (fp := fp) (Shard := Shard) (m := m) sys cfg) (by delta loop ; rfl)
 
 /-- The loop is its body nested `L.length + 2` times around any function `g`: the recursion ends before it
@@ -76,13 +77,16 @@ theorem breadthFirstSearchParallel.loop_eq_repeat {L : List σₕ} (hL : ∀ s, 
     · split
       · rfl
       · rename_i h_ne
-        refine congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ =>
-          congrArg _ (funext fun _ => congrArg _ (funext fun newtime? => ?_)))))
-        cases newtime? with
-        | searchCancelled => rfl
-        | noUpdate | updateTime =>
-          exact congrFun (h _ (LawfulMapReduceSearchContextMain.rank_lt hL
-            ⟨by simpa using h_ne, Nat.zero_add _⟩)) _
+        refine congrArg _ (funext fun _ => congrArg _ (funext fun _ => congrArg _ (funext fun _ => ?_)))
+        split
+        on_goal 1=> refine congrArg _ (funext fun _ => ?_)    -- a round that is reported
+        all_goals
+          refine congrArg _ (funext fun newtime? => ?_)
+          cases newtime? with
+          | searchCancelled => rfl
+          | noUpdate | updateTime =>
+            exact congrFun (h _ (LawfulMapReduceSearchContextMain.rank_lt hL
+              ⟨by simpa using h_ne, Nat.zero_add _⟩)) _
   · unfold LawfulMapReduceSearchContextMain.rank ; split <;> omega
 
 end Recursion
@@ -108,7 +112,7 @@ theorem breadthFirstSearchParallel.loop_eq_some
       · rename_i h_ne
         refine exists_bind_eq_some (IteratedProd.taskSplit_await_eq_some (g := fun a item => item ∈ a) _) ?_
         rintro _ ⟨results, h_results⟩
-        simp only [h_results, trySetViolationFound_default, updateProgressDuringBFS_default,
+        simp only [h_results, trySetViolationFound_default, Option.pure_def, dite_eq_ite, ite_self,
           Option.bind_eq_bind, Option.bind_some]
         refine exists_bind_eq_some checkCancellationWithoutPeriodicUpdate_default fun newtime? h_nc => ?_
         have h_next := isConclusive_of_foundViolation
@@ -123,13 +127,14 @@ theorem breadthFirstSearchParallel_eq_some :
       res.val.val.base.finished.all (·.isConclusive) := by
   unfold breadthFirstSearchParallel
   exact exists_bind_eq_some (breadthFirstSearchParallel.loop_eq_some h_finite _ rfl _)
-    fun _ h => ⟨_, by dsimp only ; rw [updateProgressDuringBFS_default] ; rfl, h⟩
+    fun _ h => ⟨_, rfl, h⟩
 
 /-! ### Independence of the `partial_fixpoint` order -/
 
 section Order
 
-variable {m : Type → Type} [Monad m] [MonadTaskSpawn m] [monitor : Monitor κ m] (o₁ o₂ : ∀ α, Lean.Order.CCPO (m α))
+variable {m : Type → Type} [Monad m] [MonadTaskSpawn m] [monitor : Monitor κ m (ReportSound σₕ sys)]
+  (o₁ o₂ : ∀ α, Lean.Order.CCPO (m α))
   (h₁ : @Lean.Order.MonoBind m _ fun α => (o₁ α).toPartialOrder)
   (h₂ : @Lean.Order.MonoBind m _ fun α => (o₂ α).toPartialOrder)
 

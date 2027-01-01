@@ -175,11 +175,12 @@ inductive Verdict (m : Model σ) where
 instance : StateView σ σ := ⟨id⟩
 
 def Model.check [BEq σ] [LawfulBEq σ] [Hashable σ] [LawfulHashable σ] (m : Model σ)
-    (cfg : Option ParallelConfig) (monitor : Monitor String IO := {}) : IO (Verdict m) :=
+    (cfg : Option ParallelConfig) (monitor : Monitor String IO (ReportSound σ m.toSystem) := {}) :
+    IO (Verdict m) :=
   findReachableThen (σₕ := σ) (ShardOf := HAMTMapShard σ) (monitor := monitor)
     m.toSystem cfg fun
     | .normal _, sound =>
-      return .safe fun _ => m.no_problem (sound (.of_injectiveOn fun _ _ _ _ h => h))
+      return .safe fun _ => m.no_problem (sound.violations_eq_nil (.of_injectiveOn fun _ _ _ _ h => h))
     | .foundViolation _ v trace, sound => return .violated v trace (m.has_problem sound.1 sound.2.1)
     | .cancelled, _ | .reachedDepthBound .., _ => return .cancelled
 
@@ -198,7 +199,8 @@ def Verdict.report [Repr σ] {m : Model σ} : Verdict m → String
   | .cancelled => "cancelled"
 
 /-! The search calls `onProgress` after each layer, that is, after all states at the same depth, and
-once more at the end. An answer with statistics can keep the last values in an `IO.Ref`.
+once more at the end. An answer with statistics can keep the last values in an `IO.Ref`. The monitor
+below does not use the proofs that come with the reports, so it leaves `Sound` open.
 
 The sequential search polls `shouldStop` at most once a minute. The parallel search polls it between
 layers, at most once a second. If a request to stop arrives in the same step as a violation, the
@@ -206,8 +208,8 @@ result is still `.foundViolation`. -/
 
 /-- Shows the progress on stderr, and stops the search once `token` is set. -/
 @[instance_reducible]
-def monitor (token : IO.CancelToken) : Monitor String IO where
-  onProgress depth _ distinct _ _ := IO.eprintln s!"depth {depth}: {distinct} states"
+def monitor {Sound} (token : IO.CancelToken) : Monitor String IO Sound where
+  onProgress stats _ := IO.eprintln s!"depth {stats.depth}: {stats.distinctStates} states"
   shouldStop := token.isSet
 
 /-! ### Tests -/

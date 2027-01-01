@@ -124,7 +124,7 @@ instance : StateView Nat Nat := ⟨id⟩
     let search (fp : StateFingerprint Nat Nat) : IO (Result Nat Unit Nat String) :=
       findReachableThen (fp := fp) (ShardOf := TreeMapShard Nat) (monitor := {}) (packed 64) cfg
         fun result _ => pure result
-    unless (← search (.ofHashNat Nat)) matches .normal 32 do
+    unless (← search (.ofHashNat Nat)) matches .normal { distinctStates := 32, .. } do
       throw (IO.userError s!"{repr cfg}: with hashes, the search should end after 32 states")
     unless (← search .mk) matches .foundViolation .. do
       throw (IO.userError s!"{repr cfg}: the search missed the violation")

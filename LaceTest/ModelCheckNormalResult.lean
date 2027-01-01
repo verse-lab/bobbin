@@ -6,8 +6,8 @@ public meta import Lace
 public meta section
 
 /-! What a normal result guarantees. If the view is injective on the reachable states, no reachable
-state has a violation, and the callback of the search can return the proof. If it is not, a
-collision can hide a reachable violation. -/
+state has a violation, the result has their number, and the callback of the search can return the
+proof. If it is not, a collision can hide a reachable violation. -/
 
 open Lace
 
@@ -40,17 +40,29 @@ def counter (n : Nat) : System Count Unit String where
   initStates := [⟨0⟩]
   expand s := ⟨[((), ⟨(s.val + 1) % n⟩)], if s.val = 7 then ["seven"] else []⟩
 
+/-- `sys` has `n` reachable states, and none of them has a violation. -/
+def Safe (sys : System Count Unit String) (n : Nat) : Prop :=
+  (∃ states : List Count, states.Nodup ∧ states.length = n ∧ ∀ s, s ∈ states ↔ sys.reachable s) ∧
+  ∀ s, sys.reachable s → (sys.expand s).violations = []
+
+theorem Safe.of_normal {sys : System Count Unit String} {stats : SearchStats Unit}
+    (sound : ResultSound (fp := fingerprint) sys (.normal stats)) : Safe sys stats.distinctStates := by
+  have h_inj : Lace.Function.InjectiveOn fingerprint.view sys.reachable := fun _ _ _ _ h => h
+  refine ⟨?_, sound.violations_eq_nil (.of_injectiveOn h_inj)⟩
+  obtain ⟨states, h⟩ := sound
+  exact ⟨states, by simpa using h.nodup, h.distinctStates.symm, fun _ => h.mem_iff h_inj⟩
+
 /-- Search `sys`, and return what a normal result proves, or else the state with a violation. -/
 def search (sys : System Count Unit String) (cfg : Option ParallelConfig) :
-    IO (Except (Option Count) (PLift (∀ s, sys.reachable s → (sys.expand s).violations = []))) :=
+    IO (Except (Option Count) { n // Safe sys n }) :=
   findReachableThen (σₕ := Count) (ShardOf := HAMTMapShard Count) (monitor := {}) sys cfg fun
-    | .normal _, sound => pure (.ok ⟨sound (.of_injectiveOn fun _ _ _ _ h => h)⟩)
+    | .normal stats, sound => pure (.ok ⟨stats.distinctStates, .of_normal sound⟩)
     | .foundViolation _ _ t, _ => pure (.error (some t.lastState))
     | _, _ => pure (.error none)
 
 #eval do
   for cfg in configs do
-    unless (← search (counter 5) cfg) matches .ok _ do
+    unless (← search (counter 5) cfg) matches .ok ⟨5, _⟩ do
       throw (IO.userError s!"{repr cfg}: no proof for the counter modulo 5")
     unless (← search (counter 9) cfg) matches .error (some ⟨7⟩) do
       throw (IO.userError s!"{repr cfg}: the counter modulo 9 has a violation at 7")
@@ -100,8 +112,13 @@ example : ¬ ∀ s, sys.reachable s → (sys.expand s).violations = [] :=
   for cfg in configs do
     let result ← findReachableThen (m := IO) (σₕ := Bool) (ShardOf := TreeMapShard Bool)
       (monitor := {}) sys cfg fun result _ => pure result
-    unless result matches .normal 2 do
+    unless result matches .normal { distinctStates := 2, .. } do
       throw (IO.userError s!"{repr cfg}: expected a normal result with 2 states")
+
+-- The number is too small, as `sys` has 3 states. It is never too large, whatever the view.
+example (h : ResultSound (σₕ := Bool) sys (.normal stats)) : stats.distinctStates ≤ 3 := by
+  obtain ⟨_, h⟩ := h
+  exact h.distinctStates ▸ h.length_le (all := [.initial, .good, .bad]) fun s _ => by cases s <;> simp
 
 end Collision
 

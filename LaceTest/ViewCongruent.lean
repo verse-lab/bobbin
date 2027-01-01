@@ -24,7 +24,7 @@ def search [BEq κ] [Hashable κ] [fp : StateFingerprint σ σₕ] (sys : System
       { t : Trace σ κ // ∀ t' : Trace σ κ, t'.isValid sys →
         (sys.expand t'.lastState).violations ≠ [] → t.length ≤ t'.length }) :=
   findReachableThen (ShardOf := HAMTMapShard σₕ) (monitor := {}) sys cfg fun
-    | .normal n, sound => return .inl ⟨n, sound h⟩
+    | .normal stats, sound => return .inl ⟨stats.distinctStates, sound.violations_eq_nil h⟩
     | .foundViolation _ _ t, sound => return .inr ⟨t, sound.2.2 h⟩
     | .cancelled, _ | .reachedDepthBound .., _ => throw (IO.userError "the search did not finish")
 
@@ -106,6 +106,24 @@ example (lock : Bool) : ¬ Lace.Function.InjectiveOn sorted (sys lock).reachable
   have h1 : (sys lock).reachable (1, 0) := .step (l := 0) _ _ h (by simp [sys])
   have h2 : (sys lock).reachable (0, 1) := .step (l := 1) _ _ h (by simp [sys])
   exact fun h => absurd (h h1 h2 rfl) (by decide)
+
+/-- One of each pair of symmetric states. -/
+theorem explored : Explored (Fin 3 × Fin 3) (sys true) [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2)] [] where
+  distinct := by decide
+  reachable := by
+    have h : (sys true).reachable (0, 0) := .init _ (by simp [sys])
+    have h1 : (sys true).reachable (0, 1) := .step (l := 1) _ _ h (by simp [sys])
+    have h2 : (sys true).reachable (0, 2) := .step (l := 1) _ _ h1 (by simp [sys])
+    have h3 : (sys true).reachable (1, 1) := .step (l := 0) _ _ h1 (by simp [sys])
+    have h4 : (sys true).reachable (1, 2) := .step (l := 0) _ _ h2 (by simp [sys])
+    simp [*]
+  init := by decide
+  closed := by simp +decide [sys, StateView.view, sorted]
+
+-- So the number in a normal result is 5, whichever search it comes from.
+example (h : ResultSound (σₕ := Fin 3 × Fin 3) (sys true) (.normal stats)) : stats.distinctStates = 5 := by
+  obtain ⟨_, h⟩ := h
+  exact h.distinctStates.trans (h.length_unique explored (congruent true))
 
 #eval do
   for cfg in configs do

@@ -59,11 +59,12 @@ theorem ClosedOn.isSome_of_reachable (h : ClosedOn sys rep dep fun _ => True)
   obtain ⟨_, hs, -⟩ := exists_rep (fun x s hx _ => h x s hx trivial) h_log h_view t ht (Nat.le_refl _)
   exact h_log.rep_mem _ (by simp [hs])
 
-/-- If all representatives less deep than `n` are closed, no execution with fewer than `n` transitions
-ends in a state with a violation. -/
+/-- If all representatives less deep than `n` are closed, no state reachable in fewer than `n`
+transitions has a violation. -/
 theorem ClosedOn.violations_eq_nil {n : Nat} (h : ClosedOn sys rep dep (dep · < n))
-    (h_log : LogInvariants sys look rep dep) (h_view : sys.ViewCongruent σₕ) {t : Trace σ κ}
-    (ht : t.isValid sys) (hlen : t.length < n) : (sys.expand t.lastState).violations = [] := by
+    (h_log : LogInvariants sys look rep dep) (h_view : sys.ViewCongruent σₕ) :
+    ∀ s, sys.reachableIn (· < n) s → (sys.expand s).violations = [] := by
+  rintro _ ⟨t, ht, hlen, rfl⟩
   obtain ⟨s, hs, hd⟩ := h.exists_rep h_log h_view t ht (Nat.le_of_lt hlen)
   exact (h_view _ s ht.reachable (h_log.rep_reachable _ hs) (h_log.rep_fp _ _ hs).symm).1
     (h _ s hs (Nat.lt_of_le_of_lt hd hlen)).1

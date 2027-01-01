@@ -34,7 +34,7 @@ def run : { result : Result σ κ σₕ ν // ResultSound sys result ∧ result.
 def decideSafe (h_inj : Lace.Function.InjectiveOn fp.view sys.reachable) :
     Decidable (∀ s, sys.reachable s → (sys.expand s).violations = []) :=
   match run sys cfg h_finite with
-  | ⟨.normal _, sound, _⟩ => .isTrue (sound (.of_injectiveOn h_inj))
+  | ⟨.normal _, sound, _⟩ => .isTrue (sound.violations_eq_nil (.of_injectiveOn h_inj))
   | ⟨.foundViolation _ _ _, sound, _⟩ => .isFalse fun h =>
       List.not_mem_nil (h _ sound.1.reachable ▸ sound.2.1)
 
@@ -125,7 +125,8 @@ example : @spin IO _ (orderWith (.userError "a")) (orderWith_mono _) 0 ≠
 
 -- and that of a search does not, whatever its monitor does: here the fingerprints are hashes.
 example {σ : Type} [Hashable σ] (sys : System σ Unit String) (cfg : Option ParallelConfig)
-    [Monitor Unit IO] (finish : (result : Result σ Unit UInt64 String) → ResultSound sys result → IO Unit)
+    [Monitor Unit IO (ReportSound UInt64 sys)]
+    (finish : (result : Result σ Unit UInt64 String) → ResultSound sys result → IO Unit)
     (e : IO.Error) :
     @findReachableThen _ _ _ _ _ IO _ _ (orderWith e) (orderWith_mono e) _ _ sys _
       (TreeMapShard UInt64) _ _ cfg _ finish =
@@ -144,7 +145,8 @@ section Depth
 open Lean.Order
 
 -- The counter modulo `n + 1` has `n + 1` states, and `n + 3` layers are enough, whatever the monitor does.
-example (n : Nat) [Monitor Unit IO] (g) (t : Nat) :
+example (n : Nat) [Monitor Unit IO (ReportSound (fp := Exact.fingerprint) Exact.Count (Exact.counter (n + 1)))]
+    (g) (t : Nat) :
     breadthFirstSearchSequential.loop (T := LabelHashMap Unit) (fp := Exact.fingerprint) (Exact.counter (n + 1)) 1000
         ⟨.initial _, SequentialSearchContext.initial_invs _⟩ t =
       Nat.repeat (breadthFirstSearchSequential.loop.body (m := IO) (Exact.counter (n + 1)) 1000) (n + 3) g
@@ -155,7 +157,7 @@ example (n : Nat) [Monitor Unit IO] (g) (t : Nat) :
 
 -- With hashes as fingerprints, some number of layers is enough for any system.
 example {m : Type → Type} [Monad m] [MonadTaskSpawn m] [∀ α, CCPO (m α)] [MonoBind m] {σ : Type} [Hashable σ]
-    (sys : System σ Unit String) (cfg : ParallelConfig) [Monitor Unit m] :
+    (sys : System σ Unit String) (cfg : ParallelConfig) [Monitor Unit m (ReportSound (fp := .ofHash σ) UInt64 sys)] :
     ∃ n, ∀ g mctx t,
       breadthFirstSearchParallel.loop (m := m) (T := LabelHashMap Unit) (fp := .ofHash σ)
           (Shard := TreeMapShard UInt64 (LogEntry UInt64)) sys cfg mctx t =

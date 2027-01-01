@@ -60,7 +60,7 @@ def prove (cfg : Option ParallelConfig) (n : Nat) :
   findReachableThen (σₕ := State n) (ShardOf := HAMTMapShard (State n)) (monitor := {})
     (lock n) cfg fun
     | .normal _, sound => some ⟨fun s h => by
-        simpa [lock] using sound (.of_injectiveOn fun _ _ _ _ h => h) s h⟩
+        simpa [lock] using sound.violations_eq_nil (.of_injectiveOn fun _ _ _ _ h => h) s h⟩
     | _, _ => none
 
 theorem exclusive_5 : ∀ s, (lock 5).reachable s → s.Exclusive :=
@@ -90,10 +90,11 @@ info: 'FilterLock.exclusive_5' depends on axioms: [propext,
 --   it 8 s and 4 GB; `lock 5` has 11365 states.
 example (cfg : ParallelConfig)
     (ctx : LawfulMapReduceSearchContextMain (T := LabelHashMap (Fin 5))
-      (Shard := HAMTMapShard (State 5) (LogEntry (State 5))) (numShards := cfg.numShards) (lock 5)) :
+      (Shard := HAMTMapShard (State 5) (LogEntry (State 5))) (numShards := cfg.numShards) (lock 5))
+    (h_not_finished : ctx.val.base.finished = none) :
     (breadthFirstSearchParallel.loop (m := Option) (monitor := {}) (lock 5) cfg
       ⟨{ ctx.val with base := { ctx.val.base with finished := some .cancelled } },
-        ctx.property.imp fun _ h => h.imp fun _ h => h.setCancelled⟩ 0).isSome = true := by
+        ctx.property.imp fun _ h => h.imp fun _ h => h.setCancelled h_not_finished⟩ 0).isSome = true := by
   fail_if_success rfl
   rw [breadthFirstSearchParallel.loop.eq_def]
   rfl

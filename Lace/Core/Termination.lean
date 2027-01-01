@@ -28,9 +28,9 @@ def Result.isConclusive {σ κ σₕ ν : Type} : Result σ κ σₕ ν → Bool
   | .reachedDepthBound .. | .cancelled => false
 
 theorem searchResult_isConclusive {σ κ σₕ ν : Type} (sys : System σ κ ν) [StateFingerprint σ σₕ]
-    {ctx : BaseSearchContext σₕ ν} {look : LogLookup σₕ} {distinctCount : Nat} {h h_fin}
+    {ctx : BaseSearchContext σₕ ν} {look : LogLookup σₕ} {stats : SearchStats κ} {h h_fin}
     (h_concl : ctx.finished.all (·.isConclusive)) :
-    (searchResult sys ctx look distinctCount h h_fin).isConclusive := by
+    (searchResult sys ctx look stats h h_fin).isConclusive := by
   unfold searchResult ; split
   case h_5 hf => simp [hf] at h_fin
   all_goals simp_all [TerminationReason.isConclusive, Result.isConclusive]
@@ -83,36 +83,33 @@ read the clock. -/
 section DefaultMonitor
 
 variable {κ σₕ ν : Type} {T : Type → Type} [LabelTable κ T] {ctx : BaseSearchContext σₕ ν}
-  {stats : T ActionStat} {qSize distinct last interval : Nat}
+  {stats : T ActionStat} {qSize distinct last interval : Nat} {Sound : SearchStats κ → Prop}
+  {h : Sound (ctx.stats stats qSize distinct)}
 
-variable {m : Type → Type} [Monad m] {monitor : Monitor κ m}
-
-theorem updateProgressDuringBFS_eq_pure
-    (h_progress : ∀ d s n q ls, monitor.onProgress d s n q ls = pure ()) :
-    updateProgressDuringBFS (monitor := monitor) ctx stats qSize distinct = pure () := by apply h_progress
+variable {m : Type → Type} [Monad m] {monitor : Monitor κ m Sound}
 
 theorem trySetViolationFound_eq_pure (h_violation : monitor.onViolation = pure ()) :
     trySetViolationFound (monitor := monitor) ctx = pure () := by unfold trySetViolationFound ; split <;> trivial
 
 theorem tryUpdateProgressWithNewFrontierDepth_eq_pure {depth : Nat}
-    (h_progress : ∀ d s n q ls, monitor.onProgress d s n q ls = pure ()) :
-    tryUpdateProgressWithNewFrontierDepth (monitor := monitor) depth ctx stats qSize distinct = pure () := by
+    (h_progress : ∀ p h, monitor.onProgress p h = pure ()) :
+    tryUpdateProgressWithNewFrontierDepth (monitor := monitor) depth ctx stats qSize distinct h = pure () := by
   unfold tryUpdateProgressWithNewFrontierDepth
   split
-  · exact updateProgressDuringBFS_eq_pure h_progress
+  · exact h_progress _ _
   · rfl
 
 theorem checkCancellationWithPeriodicUpdate_of_shouldStop_eq_pure_false [LawfulMonad m]
     (h_stop : monitor.shouldStop = pure false)
-    (h_progress : ∀ d s n q ls, monitor.onProgress d s n q ls = pure ()) :
-    checkCancellationWithPeriodicUpdate (monitor := monitor) last interval ctx stats qSize distinct =
+    (h_progress : ∀ p h, monitor.onProgress p h = pure ()) :
+    checkCancellationWithPeriodicUpdate (monitor := monitor) last interval ctx stats qSize distinct h =
       (do
         let now ← monitor.now
         pure (if now - last ≥ interval then .updateTime now else .noUpdate)) := by
   unfold checkCancellationWithPeriodicUpdate
   congr 1
   funext now
-  split <;> simp [h_stop, updateProgressDuringBFS_eq_pure h_progress]
+  split <;> simp [h_stop, h_progress]
 
 theorem checkCancellationWithoutPeriodicUpdate_of_shouldStop_eq_pure_false [LawfulMonad m]
     (h_stop : monitor.shouldStop = pure false) :
@@ -127,28 +124,24 @@ theorem checkCancellationWithoutPeriodicUpdate_of_shouldStop_eq_pure_false [Lawf
 
 /-! In `Option`, the default clock returns zero and the callbacks always succeed. -/
 
-theorem updateProgressDuringBFS_default :
-    updateProgressDuringBFS (κ := κ) (monitor := {}) ctx stats qSize distinct = some () :=
-  updateProgressDuringBFS_eq_pure (fun _ _ _ _ _ => rfl)
-
 theorem trySetViolationFound_default :
-    trySetViolationFound (κ := κ) (monitor := {}) ctx = some () :=
+    trySetViolationFound (κ := κ) (Sound := Sound) (monitor := {}) ctx = some () :=
   trySetViolationFound_eq_pure rfl
 
 theorem tryUpdateProgressWithNewFrontierDepth_default {depth : Nat} :
-    tryUpdateProgressWithNewFrontierDepth (κ := κ) (monitor := {}) depth ctx stats qSize distinct =
+    tryUpdateProgressWithNewFrontierDepth (κ := κ) (monitor := {}) depth ctx stats qSize distinct h =
       some () :=
-  tryUpdateProgressWithNewFrontierDepth_eq_pure (fun _ _ _ _ _ => rfl)
+  tryUpdateProgressWithNewFrontierDepth_eq_pure (fun _ _ => rfl)
 
 theorem checkCancellationWithPeriodicUpdate_default :
-    ∃ res, checkCancellationWithPeriodicUpdate (κ := κ) (monitor := {}) last interval ctx stats qSize distinct =
+    ∃ res, checkCancellationWithPeriodicUpdate (κ := κ) (monitor := {}) last interval ctx stats qSize distinct h =
       some res ∧ res ≠ .searchCancelled := by
-  rw [checkCancellationWithPeriodicUpdate_of_shouldStop_eq_pure_false rfl (fun _ _ _ _ _ => rfl)]
+  rw [checkCancellationWithPeriodicUpdate_of_shouldStop_eq_pure_false rfl (fun _ _ => rfl)]
   change ∃ res, some (if 0 - last ≥ interval then _ else _) = some res ∧ _
   split <;> exact ⟨_, rfl, nofun⟩
 
 theorem checkCancellationWithoutPeriodicUpdate_default :
-    ∃ res, checkCancellationWithoutPeriodicUpdate (κ := κ) (monitor := {}) last interval =
+    ∃ res, checkCancellationWithoutPeriodicUpdate (κ := κ) (Sound := Sound) (monitor := {}) last interval =
       some res ∧ res ≠ .searchCancelled := by
   rw [checkCancellationWithoutPeriodicUpdate_of_shouldStop_eq_pure_false rfl]
   change ∃ res, some (if 0 - last ≥ interval then _ else _) = some res ∧ _

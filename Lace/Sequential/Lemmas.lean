@@ -1,6 +1,6 @@
 module
 
-public import Lace.Core.Completeness
+public import Lace.Core.SearchStats
 public import Lace.Sequential.Context
 public import Lace.Util.DedupFold
 public import Lace.Util.List
@@ -79,6 +79,7 @@ theorem SequentialSearchContext.initial_invs :
     obtain ⟨a, ⟨j, hj⟩, heq⟩ := h2 _ _ hi
     exact ⟨.init j, a, j, hj, heq, rfl⟩
   · intros ; subst_vars ; simp [h4] ; grind
+  · simpa [SizedQueue.toList, SizedQueue.ofList, Function.comp_def] using h1
   · simp [SizedQueue.toList, SizedQueue.ofList, List.pairwise_map, List.pairwise_of_forall]
   · intro x s hx hnp ; simp [Option.bind_eq_some_iff, h4] at hx ; grind    -- all are still in the queue
 
@@ -86,9 +87,13 @@ theorem SequentialSearchContext.Invariants.setCancelled
   {ctx : BaseSearchContext σₕ ν} {stats : T ActionStat} {log : Std.HashMap σₕ (LogEntry σₕ)}
   {sq : SizedQueue (QueueItem σₕ σ)}
   {rep : σₕ → Option σ} {dep : σₕ → Nat}
+  (h_not_finished : ctx.finished = none)
   (h : SequentialSearchContext.Invariants sys none ⟨ctx, stats, log, sq⟩ rep dep) :
   SequentialSearchContext.Invariants sys none ⟨{ ctx with finished := some .cancelled }, stats, log, sq⟩ rep dep :=
-  { h with stable_closed := trivial, termination_sound := trivial, terminate_empty_queue := by simp }
+  { h with
+    stable_closed := by simpa [StableClosed, h_not_finished] using h.stable_closed
+    termination_sound := trivial
+    terminate_empty_queue := by simp }
 
 /-- When finishing processing a state, we move from having that state `curr`
 in transit to having no state in transit, provided that `curr` has no violations
@@ -113,6 +118,29 @@ theorem SequentialSearchContext.Invariants.finish_stateInTransit
     have h1 : (rep (fp.view v)).isSome := by rw [← h.log_invs.rep_isSome_iff] ; grind
     exact ⟨h1, h_dep ▸ h.dep_le _ h1⟩
   · exact h_closed x s hx (by simp at hnp ⊢ ; exact ⟨Ne.symm heq, hnp⟩)
+
+/-- The statistics of the search so far. -/
+abbrev SequentialSearchContext.stats (sctx : SequentialSearchContext σ κ σₕ ν T) : SearchStats κ :=
+  sctx.base.stats sctx.actionStats sctx.queue.size sctx.log.size
+
+/-- The statistics are sound at any moment, and at a normal end nothing is pending. -/
+theorem SequentialSearchContext.stats_sound {sctx : SequentialSearchContext σ κ σₕ ν T}
+    (h : ∃ rep dep, sctx.Invariants sys none rep dep) :
+    ReportSound σₕ sys sctx.stats ∧
+      (sctx.base.finished = some .normal → ∃ reps, sctx.stats.Sound σₕ sys reps) := by
+  obtain ⟨rep, dep, h⟩ := h
+  have h_queue {item} : item ∈ sctx.queue ↔ item ∈ sctx.queue.toList := SizedQueue.mem_toList ..
+  refine h.stable_closed.stats_sound h.termination_sound h.log_invs
+    (fun _ => Std.HashMap.mem_keys.trans Std.HashMap.mem_iff_isSome_getElem?) Std.HashMap.nodup_keys
+    Std.HashMap.length_keys.symm (queue := sctx.queue.toList.map (·.fingerprint)) ?_ h.queue_nodup ?_ ?_ ?_
+  · simp [h_queue]
+  · simp [SequentialSearchContext.stats, BaseSearchContext.stats, SizedQueue.toList, SizedQueue.h_size]
+  · have h_sorted := (List.pairwise_cons.mp h.queue_sorted).1
+    simp only [List.forall_mem_map, ← h_queue] at h_sorted ⊢
+    exact fun item hi => ⟨by simp [h.queue_rep item hi], h.queue_dep item hi ▸ h_sorted item hi⟩
+  · intro hf ; have := h.terminate_empty_queue hf
+    rw [SizedQueue.not_mem_iff_isEmpty] at this
+    simpa [List.eq_nil_iff_forall_not_mem, ← h_queue] using this
 
 /-- After a normal end, the search has seen all reachable states. -/
 theorem SequentialSearchContext.bfs_completeness

@@ -79,10 +79,11 @@ theorem LawfulSequentialSearchContext.wellFounded
 section Recursion
 
 variable {m : Type → Type} [Monad m] [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
-  {updateTimeInterval : Nat} [monitor : Monitor κ m]
+  {updateTimeInterval : Nat} [monitor : Monitor κ m (ReportSound σₕ sys)]
 
+variable (sys updateTimeInterval) in
 /-- The body of `loop`, with the recursive call as a parameter. -/
-noncomputable def breadthFirstSearchSequential.loop.body (sys : System σ κ ν) (updateTimeInterval : Nat) :=
+noncomputable def breadthFirstSearchSequential.loop.body :=
   bodyOf (loop (T := T) (fp := fp) (m := m) sys updateTimeInterval) (by delta loop ; rfl)
 
 variable {L : List σₕ} (hL : ∀ s, sys.reachable s → fp.view s ∈ L)
@@ -150,13 +151,14 @@ theorem breadthFirstSearchSequential_eq_some :
       res.val.val.base.finished.all (·.isConclusive) := by
   unfold breadthFirstSearchSequential
   exact exists_bind_eq_some (breadthFirstSearchSequential.loop_eq_some h_finite _ rfl _)
-    fun ⟨⟨⟨_, _, _, _⟩, _⟩, _⟩ h => ⟨_, by dsimp only ; rw [updateProgressDuringBFS_default] ; rfl, h⟩
+    fun _ h => ⟨_, rfl, h⟩
 
 /-! ### Independence of the `partial_fixpoint` order -/
 
 section Order
 
-variable {m : Type → Type} [Monad m] [monitor : Monitor κ m] (o₁ o₂ : ∀ α, Lean.Order.CCPO (m α))
+variable {m : Type → Type} [Monad m] [monitor : Monitor κ m (ReportSound σₕ sys)]
+  (o₁ o₂ : ∀ α, Lean.Order.CCPO (m α))
   (h₁ : @Lean.Order.MonoBind m _ fun α => (o₁ α).toPartialOrder)
   (h₂ : @Lean.Order.MonoBind m _ fun α => (o₂ α).toPartialOrder)
 

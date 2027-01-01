@@ -33,7 +33,7 @@ variable {σ κ σₕ ν α : Type} {m : Type → Type}
   [fp : StateFingerprint σ σₕ] {ShardOf : Type → Type} [Membership σₕ (ShardOf (LogEntry σₕ))]
   [MapShard σₕ (LogEntry σₕ) (ShardOf (LogEntry σₕ))]
   (parallelCfg : Option ParallelConfig)
-  [monitor : Monitor κ m]
+  [monitor : Monitor κ m (ReportSound σₕ sys)]
 
 /-- Search `sys`, then call `finish` with the result and its proof while the search's seen set and
 trace log are still referenced. They are released only after `finish` returns.
@@ -52,10 +52,12 @@ def findReachableThen (finish : (result : Result σ κ σₕ ν) → ResultSound
         TerminationSound sys rep mctx.val.base.finished := by
       obtain ⟨rep, dep, h⟩ := mctx.property
       exact ⟨rep, dep, h.log_invs, h.termination_sound⟩
-    let result := searchResult sys mctx.val.base mctx.val.globalSeen.get? mctx.val.globalSeen.size h_log h_fin
+    let stats := mctx.val.stats mctx.val.base.completedDepth
+    let result := searchResult sys mctx.val.base mctx.val.globalSeen.get? stats h_log h_fin
     have h_result : ResultSound sys result := by
+      have h_stats := (MapReduceSearchContextMain.stats_sound mctx.property (.inl rfl)).2
       obtain ⟨rep, dep, h⟩ := mctx.property
-      exact searchResult_sound sys _ _ _ h_log h_fin h.log_invs h.stable_closed
+      exact searchResult_sound sys _ _ _ h_log h_fin h.log_invs h.stable_closed h_stats
     return (← keepingThen mctx (finish result h_result)).1
   | none => do
     let ⟨sctx, h_fin⟩ ← breadthFirstSearchSequential (σₕ := σₕ) sys 60000
@@ -63,10 +65,11 @@ def findReachableThen (finish : (result : Result σ κ σₕ ν) → ResultSound
         TerminationSound sys rep sctx.val.base.finished := by
       obtain ⟨rep, dep, h⟩ := sctx.property
       exact ⟨rep, dep, h.log_invs, h.termination_sound⟩
-    let result := searchResult sys sctx.val.base (logLookup sctx.val.log) sctx.val.log.size h_log h_fin
+    let result := searchResult sys sctx.val.base (logLookup sctx.val.log) sctx.val.stats h_log h_fin
     have h_result : ResultSound sys result := by
+      have h_stats := (SequentialSearchContext.stats_sound sys sctx.property).2
       obtain ⟨rep, dep, h⟩ := sctx.property
-      exact searchResult_sound sys _ _ _ h_log h_fin h.log_invs h.stable_closed
+      exact searchResult_sound sys _ _ _ h_log h_fin h.log_invs h.stable_closed h_stats
     return (← keepingThen sctx (finish result h_result)).1
 
 end Lace

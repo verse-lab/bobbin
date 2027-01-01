@@ -185,6 +185,8 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
     exact ⟨hv, fun l v h => (hs l v h).imp_right fun h => ⟨lctx, h_in, (h_inv.tovisit_seen_same_domain _).mp h⟩⟩
   obtain ⟨h_finished, h_depth⟩ := BaseSearchContext.merge_foldl_description ctx' (workers.map (·.base))
   rw [List.foldl_map] at h_finished h_depth
+  have h_completed : (workers.foldl BaseSearchContext.mergeWorker ctx').completedDepth =
+      mctx.base.currentFrontierDepth := congrArg (· - 1) h_depth
   obtain ⟨h_base', h_tvl, ⟨pfx, h_pfx, h_nodup, h_cov, h_inQ, h_content⟩⟩ :=
     mergeLayer_description ⟨workers.foldl BaseSearchContext.mergeWorker ctx',
       workers.foldl (addLabelCountsOf (κ := κ) (·.statesGenerated)) mctx.statesGenerated, mctx.distinctStates, 0, [], mctx.globalSeen⟩
@@ -242,6 +244,7 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
     log_invs := hinv
     tovisit_rep := fun item hi => (hitems item hi).1
     tovisit_dep := fun item hi => (hitems item hi).2.trans h_depth.symm
+    tovisit_nodup := h_nodup
     tovisit_len := h_tvl
     dep_le := fun x hx => Nat.le_trans (h_dep_le x hx) (Nat.le_of_eq h_depth.symm)
     stable_closed := ?_
@@ -255,7 +258,7 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
   -- what was closed before the round stays so
   replace h_closed := h_closed.extend sys (P' := fun x => (∀ item ∈ pfx, item.fingerprint ≠ x) ∧
     ¬ ∃ item ∈ mctx.tovisit, item.fingerprint = x) hmono fun x s hs hx => ⟨h_old x s hs hx.1, hx.2⟩
-  dsimp only ; rcases h_violation with h_fin | ⟨P, hP, src, v, h_src, h_fin, -⟩ <;> rw [h_fin]
+  dsimp only ; rcases h_violation with h_fin | ⟨P, hP, src, v, h_src, h_fin, -⟩ <;> rw [h_fin, h_completed]
   · -- the round is complete, and has closed the old frontier too
     have h_unfinished : ∀ lctx ∈ workers, lctx.base.finished = none := by
       have h := h_finished.symm.trans h_fin
@@ -277,8 +280,8 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
     · exact h_closed x s hs ⟨hx, h⟩
   · -- a worker has found a violation in the old frontier, and all states less deep were closed before
     replace h_src := h_chunk P hP src h_src
-    refine fun y t hy hlt => h_closed y t hy ⟨fun item hi heq => ?_, fun ⟨item, hi, heq⟩ => ?_⟩ <;>
-      subst heq <;> rw [(hmono _ _ (hctx.tovisit_rep src h_src)).2, hctx.tovisit_dep src h_src] at hlt
+    refine ⟨(hmono _ _ (hctx.tovisit_rep src h_src)).2.trans (hctx.tovisit_dep src h_src),
+      fun y t hy hlt => h_closed y t hy ⟨fun item hi heq => ?_, fun ⟨item, hi, heq⟩ => ?_⟩⟩ <;> subst heq
     · have := (hitems item hi).2 ; omega
     · have := (hmono _ _ (hctx.tovisit_rep item hi)).2 ; have := hctx.tovisit_dep item hi ; omega
 
@@ -288,9 +291,9 @@ def LawfulMapReduceSearchContextMain.setCancelled
   (mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := numShards) sys) :
   { mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := numShards) sys //
     mctx.val.base.finished.isSome } :=
-  if h : mctx.val.base.finished.isSome then ⟨mctx, h⟩ else
+  if h_finished : mctx.val.base.finished.isSome then ⟨mctx, h_finished⟩ else
   ⟨⟨{ mctx.val with base := { mctx.val.base with finished := some .cancelled } },
-    mctx.property.imp fun _ h => h.imp fun _ h => h.setCancelled⟩,
+    mctx.property.imp fun _ h => h.imp fun _ h => h.setCancelled (by simpa using h_finished)⟩,
     rfl⟩
 
 /-- The search loop of `breadthFirstSearchParallel`, from `mctx`. It returns only once the search
@@ -300,7 +303,7 @@ def breadthFirstSearchParallel.loop {m : Type → Type}
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
   (sys : System σ κ ν)
   (parallelCfg : ParallelConfig)
-  [monitor : Monitor κ m]
+  [monitor : Monitor κ m (ReportSound σₕ sys)]
   (mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := parallelCfg.numShards) sys)
   (lastUpdateTime : Nat) :
   m { mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := parallelCfg.numShards)
@@ -358,15 +361,16 @@ def breadthFirstSearchParallel.loop {m : Type → Type}
       have h_mctx' := MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs h_not_finished mctx.property results
       match heq : mctxVal' with
       | ⟨base', statesGenerated', distinctStates', tovisitLen', tovisit', globalSeen'⟩ =>
-        trySetViolationFound (κ := κ) base'
-        -- Update progress on every diameter change
-        updateProgressDuringBFS (κ := κ) base'
-          (LabelTable.zipWith (κ := κ) ActionStat.mk statesGenerated' distinctStates') tovisitLen' globalSeen'.size
+        trySetViolationFound (monitor := monitor) base'
         -- The merge preserves the invariants (`h_mctx'`)
         let mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := parallelCfg.numShards)
             sys := Subtype.mk ⟨base', statesGenerated', distinctStates', tovisitLen', tovisit', globalSeen'⟩ (heq.symm ▸ h_mctx')
+        -- Update progress on every diameter change, unless the search has ended
+        if h_running : base'.finished.isNone then
+          monitor.onProgress (mctx.val.stats base'.currentFrontierDepth)
+            (MapReduceSearchContextMain.stats_sound mctx.property (.inr ⟨by simpa using h_running, rfl⟩)).1
         -- Check for cancellation at most once per second
-        let newtime? ← checkCancellationWithoutPeriodicUpdate (κ := κ) lastUpdateTime 1000
+        let newtime? ← checkCancellationWithoutPeriodicUpdate (monitor := monitor) lastUpdateTime 1000
         match newtime? with
         | .updateTime t => breadthFirstSearchParallel.loop sys parallelCfg mctx t
         | .searchCancelled => return mctx.setCancelled
@@ -378,21 +382,16 @@ def breadthFirstSearchParallel {m : Type → Type}
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
   (sys : System σ κ ν)
   (parallelCfg : ParallelConfig)
-  [monitor : Monitor κ m] :
+  [monitor : Monitor κ m (ReportSound σₕ sys)] :
   m { mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := parallelCfg.numShards)
         sys // mctx.val.base.finished.isSome } := do
   let res ← breadthFirstSearchParallel.loop (fp := fp) sys parallelCfg
     (Subtype.mk (MapReduceSearchContextMain.initial sys.initStates)
       (MapReduceSearchContextMain.initial_invs sys)) 0
   -- Final update to ensure stats reflect finished state, with the depth of the last frontier
-  -- explored rather than of the next one. Only the display shows that depth: setting it as the
-  -- frontier depth of the context would change its `completedDepth` too.
-  let mctxVal := res.val.val
-  let displayBase : BaseSearchContext σₕ ν :=
-    { mctxVal.base with currentFrontierDepth := mctxVal.base.completedDepth }
-  updateProgressDuringBFS (κ := κ) displayBase
-    (LabelTable.zipWith (κ := κ) ActionStat.mk mctxVal.statesGenerated mctxVal.distinctStates)
-    mctxVal.tovisitLen mctxVal.globalSeen.size
+  -- explored rather than of the next one.
+  monitor.onProgress (res.val.val.stats res.val.val.base.completedDepth)
+    (MapReduceSearchContextMain.stats_sound res.val.property (.inl rfl)).1
   return res
 
 end Lace

@@ -46,20 +46,18 @@ theorem findReachableThen_eq_finish
       findReachableThen (ShardOf := ShardOf) (monitor := {}) sys parallelCfg finish = finish result sound := by
   have h_keeping {β : Type} {keep : β} {act : Option α} :
       ((keepingThen keep act).bind fun p => some p.1) = act := by unfold keepingThen ; cases act <;> rfl
-  unfold findReachableThen ; split
-  · obtain ⟨⟨mctx, _⟩, h_eq, h⟩ := breadthFirstSearchParallel_eq_some (T := T)
+  cases parallelCfg with
+  | some _ =>
+    obtain ⟨_, h_eq, h⟩ := breadthFirstSearchParallel_eq_some (T := T)
       (Shard := ShardOf (LogEntry σₕ)) h_finite
-    rw [h_eq] ; obtain ⟨_, _, hinv⟩ := mctx.property
-    exact ⟨_, searchResult_sound sys _ _ _ _ _ hinv.log_invs hinv.stable_closed,
-      searchResult_isConclusive sys h, h_keeping⟩
-  · obtain ⟨⟨sctx, _⟩, h_eq, h⟩ := breadthFirstSearchSequential_eq_some (T := T) h_finite
-    rw [h_eq] ; obtain ⟨_, _, hinv⟩ := sctx.property
-    exact ⟨_, searchResult_sound sys _ _ _ _ _ hinv.log_invs hinv.stable_closed,
-      searchResult_isConclusive sys h, h_keeping⟩
+    rw [findReachableThen, h_eq] ; exact ⟨_, _, searchResult_isConclusive sys h, h_keeping⟩
+  | none =>
+    obtain ⟨_, h_eq, h⟩ := breadthFirstSearchSequential_eq_some (T := T) h_finite
+    rw [findReachableThen, h_eq] ; exact ⟨_, _, searchResult_isConclusive sys h, h_keeping⟩
 
 /-- The search has the same value whatever order `partial_fixpoint` works with, while the value of a loop
 that never ends depends on it. This says nothing about a monad with only one such order, as `Option`. -/
-theorem findReachableThen_order_irrel [monitor : Monitor κ m]
+theorem findReachableThen_order_irrel [monitor : Monitor κ m (ReportSound σₕ sys)]
     (finish : (result : Result σ κ σₕ ν) → ResultSound sys result → m α)
     (o₁ o₂ : ∀ α, Lean.Order.CCPO (m α))
     (h₁ : @Lean.Order.MonoBind m _ fun α => (o₁ α).toPartialOrder)

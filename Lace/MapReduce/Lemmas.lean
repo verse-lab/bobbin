@@ -1,6 +1,6 @@
 module
 
-public import Lace.Core.Completeness
+public import Lace.Core.SearchStats
 public import Lace.MapReduce.Context
 
 public section
@@ -107,10 +107,45 @@ theorem MapReduceSearchContextMain.Invariants.setExploredAll [MapShard σₕ (Lo
 
 theorem MapReduceSearchContextMain.Invariants.setCancelled [MapShard σₕ (LogEntry σₕ) Shard]
   {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards} {rep : σₕ → Option σ} {dep : σₕ → Nat}
+  (h_not_finished : mctx.base.finished = none)
   (h : mctx.Invariants sys rep dep) :
   MapReduceSearchContextMain.Invariants sys
     { mctx with base := { mctx.base with finished := some .cancelled } } rep dep :=
-  { h with stable_closed := trivial, termination_sound := trivial, terminate_empty_queue := by simp }
+  { h with
+    stable_closed := by simpa [StableClosed, h_not_finished] using h.stable_closed
+    termination_sound := trivial
+    terminate_empty_queue := by simp }
+
+/-- The statistics of the search so far, with the given `depth`. -/
+abbrev MapReduceSearchContextMain.stats [MapShard σₕ (LogEntry σₕ) Shard]
+    (mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards) (depth : Nat) : SearchStats κ :=
+  { mctx.base.stats (LabelTable.zipWith (κ := κ) ActionStat.mk mctx.statesGenerated mctx.distinctStates)
+      mctx.tovisitLen mctx.globalSeen.size with depth }
+
+/-- The statistics are sound at any moment, and at a normal end nothing is pending. -/
+theorem MapReduceSearchContextMain.stats_sound [MapShard σₕ (LogEntry σₕ) Shard]
+    {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards} (h : ∃ rep dep, mctx.Invariants sys rep dep)
+    {depth : Nat} (h_depth : depth = mctx.base.completedDepth ∨
+      mctx.base.finished = none ∧ depth = mctx.base.currentFrontierDepth) :
+    ReportSound σₕ sys (mctx.stats depth) ∧
+      (mctx.base.finished = some .normal → ∃ reps, (mctx.stats depth).Sound σₕ sys reps []) := by
+  obtain ⟨rep, dep, h⟩ := h
+  have h_closed : StableClosed sys rep dep (fun x => ∃ item ∈ mctx.tovisit, item.fingerprint = x) depth
+      mctx.base.finished := by
+    have h_closed := h.stable_closed
+    rcases h_depth with rfl | ⟨hf, -⟩
+    · exact h_closed
+    · rw [hf] at h_closed ⊢ ; exact h_closed
+  have h_le : depth ≤ mctx.base.currentFrontierDepth := by
+    unfold BaseSearchContext.completedDepth at h_depth ; omega
+  refine StableClosed.stats_sound h_closed h.termination_sound h.log_invs
+    (fun _ => ShardedUSize.mem_toList.trans ShardedMapUSize.mem_iff_isSome_get?) ShardedUSize.nodup_toList
+    ShardedUSize.length_toList (queue := mctx.tovisit.map (·.fingerprint)) ?_ h.tovisit_nodup ?_ ?_ ?_
+  · simp
+  · simp [BaseSearchContext.stats, h.tovisit_len]
+  · exact List.forall_mem_map.mpr fun item hi =>
+      ⟨by simp [h.tovisit_rep item hi], h.tovisit_dep item hi ▸ h_le⟩
+  · intro hf ; simpa using h.terminate_empty_queue hf
 
 /-- After a normal end, the search has seen all reachable states. -/
 theorem MapReduceSearchContextMain.bfs_completeness [MapShard σₕ (LogEntry σₕ) Shard]

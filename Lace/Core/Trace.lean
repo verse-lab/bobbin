@@ -50,4 +50,9 @@ theorem System.reachable.exists_trace {sys : System σ κ ν} {s : σ} :
     have ⟨i, h⟩ := List.getElem?_of_mem h
     ⟨.step t i _ _, ⟨ht, hlast ▸ h⟩, rfl⟩
 
+/-- Some valid trace to `s` has length satisfying `P`. For example, `sys.reachableIn (· < n) s`
+means that `s` is reachable in fewer than `n` transitions. -/
+def System.reachableIn (sys : System σ κ ν) (P : Nat → Prop) (s : σ) : Prop :=
+  ∃ t : Trace σ κ, t.isValid sys ∧ P t.length ∧ t.lastState = s
+
 end Lace

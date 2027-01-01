@@ -18,7 +18,8 @@ namespace PureSearch
 /-- Search `sys` in `m`, and return the result with its proof. -/
 def search {m : Type → Type} [Monad m] [MonadTaskSpawn m]
     [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
-    (monitor : Monitor Unit m) (sys : System Exact.Count Unit String) (cfg : Option ParallelConfig) :
+    (monitor : ∀ {Sound}, Monitor Unit m Sound) (sys : System Exact.Count Unit String)
+    (cfg : Option ParallelConfig) :
     m { result : Result Exact.Count Unit Exact.Count String // ResultSound sys result } :=
   findReachableThen (fp := Exact.fingerprint) (ShardOf := HAMTMapShard Exact.Count)
     (monitor := monitor) sys cfg fun result sound => pure ⟨result, sound⟩
@@ -30,7 +31,7 @@ theorem safe_of_normal {sys : System Exact.Count Unit String} {cfg : Option Para
     ∀ s, sys.reachable s → (sys.expand s).violations = [] := by
   obtain ⟨⟨result, sound⟩, -, h⟩ := (Option.any_eq_true ..).mp h
   cases result <;> simp at h
-  exact sound (.of_injectiveOn fun _ _ _ _ h => h)
+  exact sound.violations_eq_nil (.of_injectiveOn fun _ _ _ _ h => h)
 
 theorem sequential : ∀ s, (Exact.counter 5).reachable s → ((Exact.counter 5).expand s).violations = [] :=
   safe_of_normal (cfg := none) (by native_decide)
@@ -55,12 +56,12 @@ instance : MonadTaskSpawn (StateT Nat Option) where
 
 /-- Keeps the depth that the search reported last. -/
 @[instance_reducible]
-def lastDepth : Monitor Unit (StateT Nat Option) where
-  onProgress depth _ _ _ _ := set depth
+def lastDepth {Sound} : Monitor Unit (StateT Nat Option) Sound where
+  onProgress stats _ := set stats.depth
 
 /-- Stops the search at the first poll, which this clock makes due after the first step. -/
 @[instance_reducible]
-def stop : Monitor Unit Option where
+def stop {Sound} : Monitor Unit Option Sound where
   shouldStop := pure true
   now := pure 60000
 
@@ -79,9 +80,9 @@ def stop : Monitor Unit Option where
 
 -- Where `IO` can run, the default clock is that of `IO`. With another one, a search in a monad that
 -- can only lift `IO` would never poll `shouldStop`.
-example : ({} : Monitor Unit IO).now = liftM IO.monoMsNow := rfl
+example : ({} : Monitor Unit IO Sound).now = liftM IO.monoMsNow := rfl
 example {m : Type → Type} [Monad m] [MonadLiftT IO m] :
-    ({} : Monitor Unit m).now = liftM (m := IO) IO.monoMsNow := rfl
+    ({} : Monitor Unit m Sound).now = liftM (m := IO) IO.monoMsNow := rfl
 
 /-! ### The workers -/
 

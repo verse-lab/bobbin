@@ -141,7 +141,7 @@ theorem SequentialSearchContext.processSuccessors_preserves_invs
     fun_cases tryExploreNeighbor
     · exact ih h_not_finished h_depth { hinv with } hrep hdep
     · rename_i ctx stats log sq fingerprint hnotseen ; subst fingerprint
-      rcases hinv with ⟨hlog, hq, hqd, hqs, hle, hcl, hf, -⟩
+      rcases hinv with ⟨hlog, hq, hqd, hqn, hqs, hle, hcl, hf, -⟩
       dsimp only at *
       simp at hnotseen
       -- the new fingerprint does not have a representative yet
@@ -158,6 +158,8 @@ theorem SequentialSearchContext.processSuccessors_preserves_invs
         all_goals grind [List.mem_zipIdx_iff_getElem?]
       · intro item hi ; rw [SizedQueue.mem_enqueue_iff] at hi ; unfold repUpdate ; grind
       · intro item hi ; rw [SizedQueue.mem_enqueue_iff] at hi ; unfold depUpdate ; grind
+      · simpa [List.nodup_append, hqn, ← SizedQueue.mem_toList] using fun item hi =>
+          hnew _ (by simp [hq item hi])
       · rw [SizedQueue.toList_enqueue, List.map_append, ← List.cons_append, List.pairwise_append]
         simp [SizedQueue.mem_toList] at * ; grind
       · unfold repUpdate depUpdate ; grind
@@ -174,28 +176,28 @@ theorem SequentialSearchContext.bfsStep_preserves_invs
   (h : ∃ rep dep, sctx.Invariants sys none rep dep) :
   ∃ rep dep, (sctx.bfsStep sys).Invariants sys none rep dep := by
   rcases sctx with ⟨ctx, stats, log, sq⟩
-  obtain ⟨rep, dep, hlog, hq, hqd, hqs, hle, hcl, hf, -⟩ := h
+  obtain ⟨rep, dep, hlog, hq, hqd, hqn, hqs, hle, hcl, hf, -⟩ := h
   dsimp only at * ; rw [h_not_finished] at hcl
   have hspec := SizedQueue.dequeue?_spec sq
   unfold bfsStep ; dsimp only
   generalize sq.dequeue? = front at hspec ⊢
   rcases front with _ | ⟨⟨fpSt, curr, depth⟩, q_tail⟩ <;> dsimp only at hspec ⊢ <;>
-    simp only [SizedQueue.mem_toList, hspec, List.map_cons, List.pairwise_cons, List.forall_mem_cons,
-      List.forall_mem_map] at hq hqd hqs hcl
+    simp only [SizedQueue.mem_toList, hspec, List.map_cons, List.nodup_cons, List.pairwise_cons,
+      List.forall_mem_cons, List.forall_mem_map] at hq hqd hqn hqs hcl
   · -- the queue is empty, so nothing is pending
-    refine ⟨rep, dep, hlog, ?_, ?_, ?_, hle, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) ?_, trivial, ?_⟩ <;>
+    refine ⟨rep, dep, hlog, ?_, ?_, ?_, ?_, hle, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) ?_, trivial, ?_⟩ <;>
       simp [SizedQueue.not_mem_iff_isEmpty, SizedQueue.mem_toList, hspec]
   -- the queue goes by depth, so the frontier is now as deep as its first state
   rw [show (if depth > ctx.currentFrontierDepth then depth else ctx.currentFrontierDepth) = depth by grind]
   dsimp only [processState]
   fun_cases BaseSearchContext.processState fpSt (sys.expand curr) ctx
   · -- a violation ends the search, and all states less deep have left the queue
-    refine ⟨rep, dep, hlog, ?_, ?_, ?_, by grind, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) ?_,
+    refine ⟨rep, dep, hlog, ?_, ?_, hqn.2, ?_, by grind, ⟨hqd.1, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) ?_⟩,
       ⟨curr, hq.1, by simp [*]⟩, by simp⟩
     all_goals simp only [SizedQueue.mem_toList, List.pairwise_cons, List.forall_mem_map]
     exacts [hq.2, hqd.2, hqs.2, by grind]
   · refine processSuccessors_preserves_invs h_not_finished rfl
-      ⟨hlog, ?_, ?_, ?_, by grind, ?_, hf, by simp [h_not_finished]⟩ hq.1 hqd.1 ‹_›
+      ⟨hlog, ?_, ?_, hqn.2, ?_, by grind, ?_, hf, by simp [h_not_finished]⟩ hq.1 hqd.1 ‹_›
     all_goals simp only [h_not_finished, SizedQueue.mem_toList, List.pairwise_cons, List.forall_mem_map]
     exacts [hq.2, hqd.2, hqs.2, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) (by grind)]
 
@@ -206,10 +208,10 @@ def LawfulSequentialSearchContext.setCancelled
   {sys : System σ κ ν}
   (sctx : LawfulSequentialSearchContext (fp := fp) sys) :
   { sctx : LawfulSequentialSearchContext (fp := fp) sys // sctx.val.base.finished.isSome } :=
-  if h : sctx.val.base.finished.isSome then ⟨sctx, h⟩ else
+  if h_finished : sctx.val.base.finished.isSome then ⟨sctx, h_finished⟩ else
   let ⟨⟨ctx, stats, log, sq⟩, h_sctx⟩ := sctx
   ⟨⟨⟨{ ctx with finished := some .cancelled }, stats, log, sq⟩,
-    h_sctx.imp fun _ h => h.imp fun _ h => h.setCancelled sys⟩,
+    h_sctx.imp fun _ h => h.imp fun _ h => h.setCancelled sys (by simpa using h_finished)⟩,
     rfl⟩
 
 /-- The search loop of `breadthFirstSearchSequential`, from `sctx`. It returns only once the search
@@ -219,7 +221,7 @@ def breadthFirstSearchSequential.loop {m : Type → Type}
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
   (sys : System σ κ ν)
   (updateTimeInterval : Nat)
-  [monitor : Monitor κ m]
+  [monitor : Monitor κ m (ReportSound σₕ sys)]
   (sctx : LawfulSequentialSearchContext (fp := fp) sys)
   (lastUpdateTime : Nat) :
   m { sctx : LawfulSequentialSearchContext (fp := fp) sys // sctx.val.base.finished.isSome } := do
@@ -232,11 +234,13 @@ def breadthFirstSearchSequential.loop {m : Type → Type}
     have h_sctx' := SequentialSearchContext.bfsStep_preserves_invs (by simpa using h_finished) sctx.property
     match heq : sctx' with
     | ⟨ctx', stats', log', sq'⟩ =>
+      have h_sctx' := heq.symm ▸ h_sctx'
+      have h_stats := (SequentialSearchContext.stats_sound sys h_sctx').1
       -- If we found a violation, tell the monitor
-      trySetViolationFound (κ := κ) ctx'
-      tryUpdateProgressWithNewFrontierDepth (κ := κ) oldFrontierDepth ctx' stats' sq'.size log'.size
-      let newtime? ← checkCancellationWithPeriodicUpdate (κ := κ) lastUpdateTime updateTimeInterval ctx' stats' sq'.size log'.size
-      let sctx : LawfulSequentialSearchContext (fp := fp) sys := Subtype.mk ⟨ctx', stats', log', sq'⟩ (heq.symm ▸ h_sctx')
+      trySetViolationFound (monitor := monitor) ctx'
+      tryUpdateProgressWithNewFrontierDepth (κ := κ) oldFrontierDepth ctx' stats' sq'.size log'.size h_stats
+      let newtime? ← checkCancellationWithPeriodicUpdate (κ := κ) lastUpdateTime updateTimeInterval ctx' stats' sq'.size log'.size h_stats
+      let sctx : LawfulSequentialSearchContext (fp := fp) sys := Subtype.mk ⟨ctx', stats', log', sq'⟩ h_sctx'
       match newtime? with
       | .updateTime t => breadthFirstSearchSequential.loop sys updateTimeInterval sctx t
       | .searchCancelled => return sctx.setCancelled
@@ -249,12 +253,11 @@ def breadthFirstSearchSequential {m : Type → Type}
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
   (sys : System σ κ ν)
   (updateTimeInterval : Nat)
-  [monitor : Monitor κ m] :
+  [monitor : Monitor κ m (ReportSound σₕ sys)] :
   m { sctx : LawfulSequentialSearchContext (fp := fp) sys // sctx.val.base.finished.isSome } := do
   let res ← breadthFirstSearchSequential.loop (fp := fp) sys updateTimeInterval
     (Subtype.mk (SequentialSearchContext.initial sys) (SequentialSearchContext.initial_invs sys)) 0
-  let ⟨⟨⟨ctx, stats, log, sq⟩, _⟩, _⟩ := res
-  updateProgressDuringBFS (κ := κ) ctx stats sq.size log.size
+  monitor.onProgress res.val.val.stats (SequentialSearchContext.stats_sound sys res.val.property).1
   return res
 
 end Lace

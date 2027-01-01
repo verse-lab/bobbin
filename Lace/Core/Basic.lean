@@ -84,6 +84,20 @@ def ActionStat.increment (distinct? : Bool) (stat : ActionStat) : ActionStat :=
   let ⟨sg, ds⟩ := stat
   if distinct? then ⟨sg.succ, ds.succ⟩ else ⟨sg.succ, ds⟩
 
+/-- The statistics of a search. `SearchStats.Sound` says what is proved of them. -/
+structure SearchStats (κ : Type) where
+  /-- The depth that the search has got to. The initial states are at depth `0`. -/
+  depth : Nat
+  /-- The initial states and all post-states generated, before deduplication. -/
+  statesFound : Nat
+  /-- The states seen, one for each fingerprint. -/
+  distinctStates : Nat
+  /-- The states seen but not yet expanded. -/
+  queue : Nat
+  /-- The statistics of each label. Labels without transitions can be missing. -/
+  actionStats : List (κ × ActionStat)
+deriving Inhabited, Repr
+
 /-- A table from the labels of `κ` to values, that is, a total function `κ → α`, stored as a `T α`.
 The sequential search keeps its statistics in a table of `ActionStat`s; the parallel search keeps
 each of the two counts in a table of `Nat`s, since its workers and its merge count them apart. -/
@@ -172,6 +186,13 @@ def initial (numInitialStates : Nat) : BaseSearchContext σₕ ν :=
   { finished := none,
     currentFrontierDepth := 0,
     statesFound := numInitialStates }
+
+/-- The statistics of a search with the context `ctx`. -/
+@[inline]
+def stats {T : Type → Type} [LabelTable κ T] (ctx : BaseSearchContext σₕ ν) (actionStats : T ActionStat)
+    (queue distinctStates : Nat) : SearchStats κ :=
+  { depth := ctx.currentFrontierDepth, statesFound := ctx.statesFound, distinctStates, queue,
+    actionStats := LabelTable.toList actionStats }
 
 /-- Process the state with fingerprint `fpSt`, given its expansion: finish at its first violation if
 there is any, and otherwise return its successors. -/

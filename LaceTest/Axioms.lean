@@ -45,6 +45,28 @@ def searchHAMT : IO { result : Result σ κ Nat ν // ResultSound sys result } :
 #guard_msgs in
 #print axioms searchHAMT
 
+/-! So do the theorems about what a normal result and a report mean. -/
+
+/-- info: 'Lace.ResultSound.violations_eq_nil' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms ResultSound.violations_eq_nil
+
+/-- info: 'Lace.ReportSound.violations_eq_nil' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms ReportSound.violations_eq_nil
+
+/-- info: 'Lace.Explored.length_le' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms Explored.length_le
+
+/-- info: 'Lace.Explored.length_unique' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Explored.length_unique
+
+/-- info: 'Lace.Explored.mem_iff' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms Explored.mem_iff
+
 /-! So do the theorems that a search ends. -/
 
 /--

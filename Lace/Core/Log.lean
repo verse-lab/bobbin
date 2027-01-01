@@ -96,14 +96,13 @@ def ClosedOn (rep : σₕ → Option σ) (dep : σₕ → Nat) (P : σₕ → Pr
     (sys.expand s).violations = [] ∧
     ∀ l v, (l, v) ∈ (sys.expand s).succs → (rep (fp.view v)).isSome ∧ dep (fp.view v) ≤ dep x + 1
 
-/-- Which representatives are closed, given how the search has ended, if it has: all but the `pending`
-ones while it runs, all after a normal end, and after a violation those that are less deep than it. -/
-def StableClosed (rep : σₕ → Option σ) (dep : σₕ → Nat) (pending : σₕ → Prop) :
+/-- Which representatives are closed: all but the `pending` ones while the search runs or when it stops
+early, all after a normal end, and those less deep than `d` after a violation at that depth. -/
+def StableClosed (rep : σₕ → Option σ) (dep : σₕ → Nat) (pending : σₕ → Prop) (d : Nat) :
     Option (TerminationReason σₕ ν) → Prop
-  | none => ClosedOn sys rep dep (¬ pending ·)
+  | none | some .cancelled | some (.reachedDepthBound _) => ClosedOn sys rep dep (¬ pending ·)
   | some .normal => ClosedOn sys rep dep fun _ => True
-  | some (.foundViolation x _) => ClosedOn sys rep dep (dep · < dep x)
-  | some (.reachedDepthBound _) | some .cancelled => True
+  | some (.foundViolation x _) => dep x = d ∧ ClosedOn sys rep dep (dep · < d)
 
 /-- Closed representatives stay closed when the search has seen more. -/
 theorem ClosedOn.extend {rep rep' : σₕ → Option σ} {dep dep' : σₕ → Nat} {P P' : σₕ → Prop}

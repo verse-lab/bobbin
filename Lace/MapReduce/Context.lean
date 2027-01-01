@@ -133,10 +133,11 @@ structure MapReduceSearchContextMain.Invariants [MapShard σₕ (LogEntry σₕ)
   log_invs : LogInvariants sys (ShardedMapUSize.get? mctx.globalSeen) rep dep
   tovisit_rep : ∀ item ∈ mctx.tovisit, rep item.fingerprint = some item.state
   tovisit_dep : ∀ item ∈ mctx.tovisit, dep item.fingerprint = mctx.base.currentFrontierDepth
+  tovisit_nodup : (mctx.tovisit.map (·.fingerprint)).Nodup
   tovisit_len : mctx.tovisitLen = mctx.tovisit.length
   dep_le : ∀ x, (rep x).isSome → dep x ≤ mctx.base.currentFrontierDepth
   stable_closed : StableClosed sys rep dep
-    (fun x => ∃ item ∈ mctx.tovisit, item.fingerprint = x) mctx.base.finished
+    (fun x => ∃ item ∈ mctx.tovisit, item.fingerprint = x) mctx.base.completedDepth mctx.base.finished
   termination_sound : TerminationSound sys rep mctx.base.finished
   terminate_empty_queue : mctx.base.finished = some .normal → mctx.tovisit.isEmpty
 

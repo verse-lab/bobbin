@@ -68,11 +68,12 @@ structure SequentialSearchContext.Invariants
   log_invs : LogInvariants sys (logLookup sctx.log) rep dep
   queue_rep : ∀ item ∈ sctx.queue, rep item.fingerprint = some item.state
   queue_dep : ∀ item ∈ sctx.queue, dep item.fingerprint = item.depth
+  queue_nodup : (sctx.queue.toList.map (·.fingerprint)).Nodup
   /-- The queue goes by depth, from the one of the current frontier on. -/
   queue_sorted : (sctx.base.currentFrontierDepth :: sctx.queue.toList.map (·.depth)).Pairwise (· ≤ ·)
   dep_le : ∀ x, (rep x).isSome → dep x ≤ sctx.base.currentFrontierDepth + 1
   stable_closed : StableClosed sys rep dep
-    (fun x => x ∈ inTransit ∨ ∃ item ∈ sctx.queue, item.fingerprint = x) sctx.base.finished
+    (fun x => x ∈ inTransit ∨ ∃ item ∈ sctx.queue, item.fingerprint = x) sctx.base.currentFrontierDepth sctx.base.finished
   termination_sound : TerminationSound sys rep sctx.base.finished
   terminate_empty_queue : sctx.base.finished = some .normal → sctx.queue.isEmpty
 
