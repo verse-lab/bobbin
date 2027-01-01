@@ -18,15 +18,15 @@ variable {σ κ ν : Type} [Hashable σ] [BEq κ] [Hashable κ]
   (sys : System σ κ ν) (cfg : Option ParallelConfig)
 
 def searchHashMap : IO { result : Result σ κ UInt64 ν // ResultSound sys result } :=
-  findReachableThen (ShardOf := fun V => Std.HashMap UInt64 V) (monitor := {}) sys cfg
+  findReachableThen (ShardOf := fun V => Std.HashMap UInt64 V) (monitor := {}) (opts := {}) sys cfg
     fun result sound => pure ⟨result, sound⟩
 
 def searchTreeMap : IO { result : Result σ κ Nat ν // ResultSound sys result } :=
-  findReachableThen (ShardOf := TreeMapShard Nat) (monitor := {}) sys cfg
+  findReachableThen (ShardOf := TreeMapShard Nat) (monitor := {}) (opts := {}) sys cfg
     fun result sound => pure ⟨result, sound⟩
 
 def searchHAMT : IO { result : Result σ κ Nat ν // ResultSound sys result } :=
-  findReachableThen (ShardOf := HAMTMapShard Nat) (monitor := {}) sys cfg
+  findReachableThen (ShardOf := HAMTMapShard Nat) (monitor := {}) (opts := {}) sys cfg
     fun result sound => pure ⟨result, sound⟩
 
 /-- info: 'Lace.findReachableThen' depends on axioms: [propext, Classical.choice, Quot.sound] -/

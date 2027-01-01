@@ -22,7 +22,7 @@ def search {m : Type → Type} [Monad m] [MonadTaskSpawn m]
     (cfg : Option ParallelConfig) :
     m { result : Result Exact.Count Unit Exact.Count String // ResultSound sys result } :=
   findReachableThen (fp := Exact.fingerprint) (ShardOf := HAMTMapShard Exact.Count)
-    (monitor := monitor) sys cfg fun result sound => pure ⟨result, sound⟩
+    (monitor := monitor) (opts := {}) sys cfg fun result sound => pure ⟨result, sound⟩
 
 /-! ### From a result to a theorem -/
 

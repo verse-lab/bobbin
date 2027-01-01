@@ -126,11 +126,15 @@ theorem recoverTrace?_complete {look : LogLookup σₕ} {rep : σₕ → Option 
 
 -- NOTE: This could be proved in `Log.lean` by induction on `dep x`. Here we can use
 -- `recoverTrace?` to obtain a valid trace ending at the representative and infer reachability.
-theorem LogInvariants.rep_reachable {look rep dep} (h : LogInvariants sys look rep dep) {x : σₕ} {s : σ}
-    (hs : rep x = some s) : sys.reachable s := by
-  obtain ⟨t, _, ht, hs', hlast, -⟩ := recoverTrace?_complete sys h (h.rep_mem x (by simp [hs]))
+theorem LogInvariants.rep_reachableIn {look rep dep} (h : LogInvariants sys look rep dep) {x : σₕ} {s : σ}
+    (hs : rep x = some s) {P : Nat → Prop} (hP : P (dep x)) : sys.reachableIn P s := by
+  obtain ⟨t, _, ht, hs', hlast, hlen⟩ := recoverTrace?_complete sys h (h.rep_mem x (by simp [hs]))
   obtain rfl := Option.some.inj (hs.symm.trans hs')
-  exact hlast ▸ (recoverTrace?_isValid sys ht).reachable
+  exact ⟨t, recoverTrace?_isValid sys ht, hlen ▸ hP, hlast⟩
+
+theorem LogInvariants.rep_reachable {look rep dep} (h : LogInvariants sys look rep dep) {x : σₕ} {s : σ}
+    (hs : rep x = some s) : sys.reachable s :=
+  (h.rep_reachableIn sys hs (P := fun _ => True) trivial).reachable
 
 /-- The trace from an initial state to the state the search explored for `x`. Total: the invariant
 says the log records such a trace. -/

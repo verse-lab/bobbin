@@ -28,15 +28,15 @@ def LogLookup.Acyclic (look : LogLookup σₕ) : Prop :=
   ∃ dep : σₕ → Nat, ∀ x p i, look x = some (.step p i) → dep p < dep x
 
 /-- `look` with `x` mapped to `e`. -/
-def lookUpdate [BEq σₕ] (look : LogLookup σₕ) (x : σₕ) (e : LogEntry σₕ) : LogLookup σₕ :=
+noncomputable def lookUpdate [BEq σₕ] (look : LogLookup σₕ) (x : σₕ) (e : LogEntry σₕ) : LogLookup σₕ :=
   fun y => if x == y then some e else look y
 
 /-- `rep` with `x` mapped to `s`. -/
-def repUpdate [BEq σₕ] (rep : σₕ → Option σ) (x : σₕ) (s : σ) : σₕ → Option σ :=
+noncomputable def repUpdate [BEq σₕ] (rep : σₕ → Option σ) (x : σₕ) (s : σ) : σₕ → Option σ :=
   fun y => if y == x then some s else rep y
 
 /-- `dep` with `x` mapped to `n`. -/
-def depUpdate [BEq σₕ] (dep : σₕ → Nat) (x : σₕ) (n : Nat) : σₕ → Nat :=
+noncomputable def depUpdate [BEq σₕ] (dep : σₕ → Nat) (x : σₕ) (n : Nat) : σₕ → Nat :=
   fun y => if y == x then n else dep y
 
 end Helpers
@@ -90,31 +90,53 @@ end LogInvariants
 /-! ### How far a search has got -/
 
 /-- The representatives of the fingerprints in `P` are closed: they have no violation, and the search
-has seen their successors, at most one step deeper. -/
-def ClosedOn (rep : σₕ → Option σ) (dep : σₕ → Nat) (P : σₕ → Prop) : Prop :=
+has seen their successors, at most one step deeper. With the depth bound of `opts`, this is about what
+`System.visitAt` says of them. -/
+def ClosedOn (rep : σₕ → Option σ) (dep : σₕ → Nat) (P : σₕ → Prop) (opts : SearchOptions := {}) : Prop :=
   ∀ x s, rep x = some s → P x →
-    (sys.expand s).violations = [] ∧
-    ∀ l v, (l, v) ∈ (sys.expand s).succs → (rep (fp.view v)).isSome ∧ dep (fp.view v) ≤ dep x + 1
+    letI e := sys.visitAt opts (dep x) s
+    e.violations = [] ∧
+    ∀ l v, (l, v) ∈ e.succs →
+      (rep (fp.view v)).isSome ∧ dep (fp.view v) ≤ dep x + 1
 
 /-- Which representatives are closed: all but the `pending` ones while the search runs or when it stops
-early, all after a normal end, and those less deep than `d` after a violation at that depth. -/
-def StableClosed (rep : σₕ → Option σ) (dep : σₕ → Nat) (pending : σₕ → Prop) (d : Nat) :
+early, all after a normal end or at the depth bound, where nothing is pending any more, and those less
+deep than `d` after a violation at that depth. -/
+def StableClosed (opts : SearchOptions) (rep : σₕ → Option σ) (dep : σₕ → Nat) (pending : σₕ → Prop) (d : Nat) :
     Option (TerminationReason σₕ ν) → Prop
-  | none | some .cancelled | some (.reachedDepthBound _) => ClosedOn sys rep dep (¬ pending ·)
+  | none | some .cancelled => ClosedOn sys rep dep (¬ pending ·) opts
   | some .normal => ClosedOn sys rep dep fun _ => True
+  | some (.reachedDepthBound bound) =>
+    opts.maxDepth = some bound ∧ bound ≤ d ∧ (∀ x, ¬ pending x) ∧ ClosedOn sys rep dep (fun _ => True) opts
   | some (.foundViolation x _) => dep x = d ∧ ClosedOn sys rep dep (dep · < d)
 
-/-- Closed representatives stay closed when the search has seen more. -/
+/-- Closed representatives stay closed when the search has seen more. The depth bound does not matter to
+those below it. -/
 theorem ClosedOn.extend {rep rep' : σₕ → Option σ} {dep dep' : σₕ → Nat} {P P' : σₕ → Prop}
-    (h : ClosedOn sys rep dep P)
+    {opts opts' : SearchOptions} (h : ClosedOn sys rep dep P opts)
     (hle : ∀ x s, rep x = some s → rep' x = some s ∧ dep' x = dep x)
-    (hP : ∀ x s, rep' x = some s → P' x → rep x = some s ∧ P x) : ClosedOn sys rep' dep' P' := by
+    (hP : ∀ x s, rep' x = some s → P' x →
+      rep x = some s ∧ P x ∧ opts'.atBound (dep x) = opts.atBound (dep x)) :
+    ClosedOn sys rep' dep' P' opts' := by
   intro x s hx hPx
-  obtain ⟨hx, hPx⟩ := hP x s hx hPx
+  obtain ⟨hx, hPx, hb⟩ := hP x s hx hPx
+  rw [(hle x s hx).2, System.visitAt, hb]
   refine ⟨(h x s hx hPx).1, fun l v hv => ?_⟩
   obtain ⟨h1, h2⟩ := (h x s hx hPx).2 l v hv
   obtain ⟨s', hs'⟩ := Option.isSome_iff_exists.mp h1
   grind
+
+/-- A search ends as `endReason` says once nothing is pending, all representatives are closed, and none is
+deeper than `depth`. -/
+theorem ClosedOn.stableClosed_endReason {rep : σₕ → Option σ} {dep : σₕ → Nat} {P pending : σₕ → Prop}
+    {opts : SearchOptions} {depth : Nat} (h : ClosedOn sys rep dep P opts) (h_none : ∀ x, ¬ pending x)
+    (hP : ∀ x, (rep x).isSome → P x ∧ dep x ≤ depth) :
+    StableClosed sys opts rep dep pending depth (some (opts.endReason depth)) := by
+  have h_all (opts' : SearchOptions) (h' : ∀ x, dep x ≤ depth → opts'.atBound (dep x) = opts.atBound (dep x)) :
+      ClosedOn sys rep dep (fun _ => True) opts' :=
+    h.extend sys (fun _ _ h => ⟨h, rfl⟩) fun x s hx _ =>
+      have hx' := hP x (Option.isSome_of_eq_some hx) ; ⟨hx, hx'.1, h' x hx'.2⟩
+  unfold SearchOptions.endReason ; grind [StableClosed, SearchOptions.atBound]
 
 /-! ### The violation that ends a search -/
 
@@ -129,5 +151,10 @@ theorem TerminationSound.mono {rep rep' : σₕ → Option σ}
     (hle : ∀ x s, rep x = some s → rep' x = some s) {r : Option (TerminationReason σₕ ν)}
     (h : TerminationSound sys rep r) : TerminationSound sys rep' r := by
   unfold TerminationSound at h ⊢ ; grind
+
+omit fp in
+theorem TerminationSound.endReason {rep : σₕ → Option σ} {opts : SearchOptions} {depth : Nat} :
+    TerminationSound sys rep (some (opts.endReason depth)) := by
+  unfold SearchOptions.endReason ; split <;> (try split) <;> trivial
 
 end Lace

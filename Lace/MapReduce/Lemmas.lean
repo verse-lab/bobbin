@@ -89,27 +89,29 @@ theorem MapReduceSearchContextLocal.initial_invs
     sys globalSeen none (fun _ => False) := by
   constructor <;> simp [MapReduceSearchContextLocal.initial]
 
-variable {sys : System σ κ ν}
+variable {sys : System σ κ ν} {opts : SearchOptions}
 
 theorem MapReduceSearchContextMain.Invariants.setExploredAll [MapShard σₕ (LogEntry σₕ) Shard]
   {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards} {rep : σₕ → Option σ} {dep : σₕ → Nat}
   (h_not_finished : mctx.base.finished = none)
   (h_empty : mctx.tovisit.isEmpty)
-  (h : mctx.Invariants sys rep dep) :
-  MapReduceSearchContextMain.Invariants sys
-    { mctx with base := { mctx.base with finished := some .normal } } rep dep := by
+  (h : mctx.Invariants sys opts rep dep) :
+  MapReduceSearchContextMain.Invariants sys opts
+    { mctx with base := { mctx.base with finished := some (opts.endReason mctx.base.completedDepth) } } rep dep := by
   have h_closed := h.stable_closed ; rw [h_not_finished] at h_closed
   refine { h with
-    stable_closed := h_closed.extend sys (fun _ _ h => ⟨h, rfl⟩) ?_
-    termination_sound := trivial
+    stable_closed := h_closed.stableClosed_endReason sys (by simp_all) fun x hx => ?_
+    termination_sound := .endReason sys
     terminate_empty_queue := fun _ => h_empty }
-  simp_all
+  -- nothing is on the frontier, so nothing is as deep as it
+  have := h.dep_le x hx ; have := h.deepest_tovisit x hx
+  simp_all [BaseSearchContext.completedDepth] ; omega
 
 theorem MapReduceSearchContextMain.Invariants.setCancelled [MapShard σₕ (LogEntry σₕ) Shard]
   {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards} {rep : σₕ → Option σ} {dep : σₕ → Nat}
   (h_not_finished : mctx.base.finished = none)
-  (h : mctx.Invariants sys rep dep) :
-  MapReduceSearchContextMain.Invariants sys
+  (h : mctx.Invariants sys opts rep dep) :
+  MapReduceSearchContextMain.Invariants sys opts
     { mctx with base := { mctx.base with finished := some .cancelled } } rep dep :=
   { h with
     stable_closed := by simpa [StableClosed, h_not_finished] using h.stable_closed
@@ -122,35 +124,46 @@ abbrev MapReduceSearchContextMain.stats [MapShard σₕ (LogEntry σₕ) Shard]
   { mctx.base.stats (LabelTable.zipWith (κ := κ) ActionStat.mk mctx.statesGenerated mctx.distinctStates)
       mctx.tovisitLen mctx.globalSeen.size with depth }
 
-/-- The statistics are sound at any moment, and at a normal end nothing is pending. -/
+/-- The statistics are sound at any moment. At a normal end nothing is pending, and at the depth bound the
+queue is empty. -/
 theorem MapReduceSearchContextMain.stats_sound [MapShard σₕ (LogEntry σₕ) Shard]
-    {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards} (h : ∃ rep dep, mctx.Invariants sys rep dep)
+    {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards}
+    (h : ∃ rep dep, mctx.Invariants sys opts rep dep)
     {depth : Nat} (h_depth : depth = mctx.base.completedDepth ∨
-      mctx.base.finished = none ∧ depth = mctx.base.currentFrontierDepth) :
-    ReportSound σₕ sys (mctx.stats depth) ∧
-      (mctx.base.finished = some .normal → ∃ reps, (mctx.stats depth).Sound σₕ sys reps []) := by
+      (mctx.base.finished = none ∧ opts.atBound mctx.base.completedDepth = false) ∧
+        depth = mctx.base.currentFrontierDepth) :
+    ReportSound σₕ sys opts (mctx.stats depth) ∧
+      (mctx.base.finished = some .normal → ∃ reps, (mctx.stats depth).Sound σₕ sys reps []) ∧
+      ∀ bound, mctx.base.finished = some (.reachedDepthBound bound) →
+        (mctx.stats depth).depth = bound ∧ (mctx.stats depth).queue = 0 := by
   obtain ⟨rep, dep, h⟩ := h
-  have h_closed : StableClosed sys rep dep (fun x => ∃ item ∈ mctx.tovisit, item.fingerprint = x) depth
+  have h_closed : StableClosed sys opts rep dep (fun x => ∃ item ∈ mctx.tovisit, item.fingerprint = x) depth
       mctx.base.finished := by
     have h_closed := h.stable_closed
-    rcases h_depth with rfl | ⟨hf, -⟩
+    rcases h_depth with rfl | ⟨⟨hf, -⟩, -⟩
     · exact h_closed
     · rw [hf] at h_closed ⊢ ; exact h_closed
-  have h_le : depth ≤ mctx.base.currentFrontierDepth := by
+  have h_le : depth ≤ mctx.base.currentFrontierDepth ∧ mctx.base.currentFrontierDepth ≤ depth + 1 := by
     unfold BaseSearchContext.completedDepth at h_depth ; omega
   refine StableClosed.stats_sound h_closed h.termination_sound h.log_invs
     (fun _ => ShardedUSize.mem_toList.trans ShardedMapUSize.mem_iff_isSome_get?) ShardedUSize.nodup_toList
-    ShardedUSize.length_toList (queue := mctx.tovisit.map (·.fingerprint)) ?_ h.tovisit_nodup ?_ ?_ ?_
+    ShardedUSize.length_toList (queue := mctx.tovisit.map (·.fingerprint)) ?_ h.tovisit_nodup ?_ ?_ ?_ ?_ ?_
   · simp
   · simp [BaseSearchContext.stats, h.tovisit_len]
   · exact List.forall_mem_map.mpr fun item hi =>
-      ⟨by simp [h.tovisit_rep item hi], h.tovisit_dep item hi ▸ h_le⟩
+      ⟨by simp [h.tovisit_rep item hi], h.tovisit_dep item hi ▸ h_le.1⟩
+  · intro x hx (hlt : depth < dep x) ; have := h.dep_le x hx
+    simpa using h.deepest_tovisit x hx (by omega)
+  · intro bound hb ; refine ⟨?_, (h.dep_le_bound bound hb).2⟩ ; rcases h_depth with rfl | ⟨⟨-, h_bound⟩, rfl⟩
+    · exact (h.dep_le_bound bound hb).1
+    · have := SearchOptions.atBound_eq_false_iff.mp h_bound bound hb
+      dsimp only [BaseSearchContext.completedDepth] at this ⊢ ; omega
   · intro hf ; simpa using h.terminate_empty_queue hf
 
 /-- After a normal end, the search has seen all reachable states. -/
 theorem MapReduceSearchContextMain.bfs_completeness [MapShard σₕ (LogEntry σₕ) Shard]
   {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards}
-  (h : ∃ rep dep, mctx.Invariants sys rep dep)
+  (h : ∃ rep dep, mctx.Invariants sys opts rep dep)
   (h_explore_all : mctx.base.finished = some .normal)
   (h_view : sys.ViewCongruent σₕ) :
   ∀ s : σ, sys.reachable s → (fp.view s) ∈ mctx.globalSeen := by

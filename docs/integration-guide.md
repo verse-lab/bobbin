@@ -53,7 +53,7 @@ If `σ` is `Nat` itself, then `σₕ := Nat` selects the hash. Add `(fp := .mk)`
 ## What Lace does not do
 
 - **Liveness and fairness.** Lace checks states, not infinite executions. [Lasso](https://github.com/verse-lab/Lasso), a verified LTL model checker in Lean, checks those.
-- **Bounds.** The search may never end if infinitely many states are reachable. `SearchOptions.maxDepth` is not supported yet, so bound the model with a state constraint.
+- **Bounds.** The search may never end if infinitely many states are reachable. Bound the model with a state constraint, or the search with `(opts := { maxDepth := some n })`. It then does not go on from the states that take `n` steps to reach, and ends with `reachedDepthBound` if it has got that far. In those states it looks for all violations, unless you choose some of them with `System.checkAtBound`. TLC, for example, looks for broken invariants there, but not for deadlocks.
 - **Reductions.** Lace does not look for symmetric states, but you can give them the same fingerprint, for example by sorting identical processes. The guarantee then takes a proof that symmetric states behave alike, as in [LaceTest/Symmetry.lean](../LaceTest/Symmetry.lean). It does no harm if some of them keep different fingerprints, except that the search takes longer. If `expand` leaves out states instead, the guarantee covers only what is left. That nothing is lost is for you to prove.
 
 ## See also

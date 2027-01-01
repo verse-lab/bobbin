@@ -11,8 +11,9 @@ namespace Lace
 /-- How a search in the monad `m` talks to its caller while it runs. The proofs assume nothing about
 it. The default fields ignore what the search reports, and never stop the search.
 
-`Sound` is what the search proves of each report, `ReportSound σₕ sys` for a search of `sys`. A monitor
-that does not use the proofs can leave it open: `def monitor {Sound} : Monitor κ m Sound`.
+`Sound` is what the search proves of each report, `ReportSound σₕ sys` for a search of `sys`, or
+`ReportSound σₕ sys opts` if it has the options `opts`. A monitor that does not use the proofs can leave it
+open: `def monitor {Sound} : Monitor κ m Sound`.
 
 This is a class so that the compiler specializes the searches to it, as it does for their other
 instances; the fields of a structure would be called as closures. An instance belongs to one run of a

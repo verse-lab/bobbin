@@ -209,7 +209,7 @@ example : ¬ (sys false onlyZero).ViewWithin State R := fun h =>
 -- first, and the sequential search misses all. With the plain view, it finds one after three steps.
 #eval do
   let result ← findReachableThen (m := IO) (σₕ := State) (ShardOf := HAMTMapShard State)
-    (monitor := {}) (sys false onlyZero) none fun result _ => pure result
+    (monitor := {}) (opts := {}) (sys false onlyZero) none fun result _ => pure result
   unless result matches .normal { distinctStates := 8, .. } do
     throw (IO.userError s!"expected a normal result, but got {repr result}")
   let .inr ⟨t, _⟩ ← search (fp := plain) (sys false onlyZero) (plain_congruent _) none

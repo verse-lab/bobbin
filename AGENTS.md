@@ -27,6 +27,7 @@ Lace is a Lean 4 library for verified BFS. Start with the [README](README.md).
 - When you move or adapt code, change as little as possible. A declaration should not end up needing more class arguments, hypotheses or imports than before.
 - Add a helper only when something uses it. Prefer one general function to several special ones.
 - Docstrings say in a few lines what a declaration is and how to use it. Leave out design rationale and proof strategy.
+- Mark definitions that are only for specifications and proofs as `noncomputable`. The compiler then rejects any use of them in code that runs. Types and propositions do not need it.
 - Every `simp` and `grind` attribute is scoped or local. For a declaration with a prefixed name, set it with a command in `namespace Lace`, such as `attribute [scoped grind] System.reachable`. Written on the declaration itself, `scoped` would mean the namespace `Lace.System`, and the attribute would have no effect elsewhere.
 
 ## Checks and commits

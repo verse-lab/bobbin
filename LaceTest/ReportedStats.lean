@@ -50,8 +50,8 @@ structure Report extends SearchStats Nat where
 
 /-- Search `sys`, and return the result and all reports. By the clock here, a report and a poll are due
 after each step. Poll number `stopAt` stops the search. -/
-def search (sys : System Nat Nat String) (cfg : Option ParallelConfig) (stopAt : Option Nat) :
-    IO (Result Nat Nat Nat String × Array Report) := do
+def search (sys : System Nat Nat String) (cfg : Option ParallelConfig) (stopAt : Option Nat)
+    (opts : SearchOptions) : IO (Result Nat Nat Nat String × Array Report) := do
   let reports ← IO.mkRef #[]
   let violation ← IO.mkRef false
   let polls ← IO.mkRef 0
@@ -64,7 +64,7 @@ def search (sys : System Nat Nat String) (cfg : Option ParallelConfig) (stopAt :
     shouldStop := return some (← polls.modifyGet fun n => (n, n + 1)) == stopAt
     now := time.modifyGet fun t => (t + 60000, t + 60000) }
   let result ← findReachableThen (fp := fingerprint) (ShardOf := fun V => Std.HashMap Nat V)
-    (monitor := monitor) sys cfg fun result _ => pure result
+    (monitor := monitor) (opts := opts) sys cfg fun result _ => pure result
   return (result, ← reports.get)
 
 /-- Check the counts of a report, given that all of `lower` and nothing outside `upper` is expanded. -/
@@ -85,9 +85,10 @@ def checkCounts (sys : System Nat Nat String) (r : Report) (lower upper : List N
   unless r.distinctStates == sys.initStates.eraseDups.length + (labels.map (stat · |>.distinctStates)).sum do
     throw "the labels do not add up to the distinct states"
 
-/-- Compare a report with the enumeration in `layers`. The `last` report comes after the search. -/
-def checkReport (sys : System Nat Nat String) (layers : List (List Nat)) (sequential last : Bool) (r : Report) :
-    Except String Unit := do
+/-- Compare a report with the enumeration in `layers`, of which the search expands the first ones, in
+`expandable`. The `last` report comes after the search. -/
+def checkReport (sys : System Nat Nat String) (layers expandable : List (List Nat)) (sequential last : Bool)
+    (r : Report) : Except String Unit := do
   let upTo depth := (layers.take depth).flatten
   -- how many states have left the queue, and the depth of the last one
   let left := r.distinctStates - r.queue
@@ -97,41 +98,51 @@ def checkReport (sys : System Nat Nat String) (layers : List (List Nat)) (sequen
   -- after a round, the parallel search reports the depth of the next one
   unless r.depth == if sequential ∨ last then depth else depth + 1 do
     throw s!"depth {r.depth}, after {left} states"
+  unless r.depth ≤ expandable.length do throw s!"depth {r.depth}, beyond the depth bound"
   if !r.violation then
-    let expanded := layers.flatten.take left
+    let expanded := expandable.flatten.take left
     checkCounts sys r expanded expanded
   else
     unless sequential ∨ last do throw "a violation, but this is not the last report"
     unless depth == layers.findIdx (·.any (!isSafe sys ·)) do throw s!"a violation at depth {depth}"
     if sequential then
       -- the state with the violation has left the queue, too, but has not been expanded
-      let expanded := layers.flatten.takeWhile (isSafe sys)
-      unless left == expanded.length + 1 do throw s!"a violation after {left} states"
+      let safe := layers.flatten.takeWhile (isSafe sys)
+      unless left == safe.length + 1 do throw s!"a violation after {left} states"
+      let expanded := expandable.flatten.takeWhile (isSafe sys)
       checkCounts sys r expanded expanded
     else
       -- a worker that finds a violation leaves out the rest of its chunk
-      checkCounts sys r (upTo depth) ((upTo (depth + 1)).filter (isSafe sys))
+      checkCounts sys r (upTo depth) ((expandable.take (depth + 1)).flatten.filter (isSafe sys))
 
-def check (sys : System Nat Nat String) (cfg : Option ParallelConfig) (stopAt : Option Nat) :
+def check (sys : System Nat Nat String) (cfg : Option ParallelConfig) (stopAt maxDepth : Option Nat) :
     IO (Except String Unit) := do
   let layers := layersOf sys
+  let layers := layers.take (maxDepth.elim layers.length (· + 1))
+  let expandable := layers.take (maxDepth.getD layers.length)
   let states := layers.flatten
-  let (result, reports) ← search sys cfg stopAt
+  let (result, reports) ← search sys cfg stopAt { maxDepth }
   return do
-    for (r, i) in reports.zipIdx do checkReport sys layers cfg.isNone (i + 1 == reports.size) r
-    let steps := if cfg.isNone then states.length + 1 else layers.length
-    match result with
-    | .normal stats =>
-      unless states.all (isSafe sys) do throw "a normal result, but there is a violation"
+    for (r, i) in reports.zipIdx do checkReport sys layers expandable cfg.isNone (i + 1 == reports.size) r
+    -- The parallel search does not report after the round at the depth bound.
+    let steps := if cfg.isNone then states.length + 1 else expandable.length
+    let checkEnd (stats : SearchStats Nat) : Except String Unit := do
+      unless states.all (isSafe sys) do throw "the search has found nothing, but there is a violation"
       -- A stop request at the sequential search's empty-queue step skips its periodic report.
       let minReports := if cfg.isNone && stopAt == some states.length then steps else steps + 1
       unless reports.size ≥ minReports do throw s!"only {reports.size} reports, expected at least {minReports}"
       unless reports.back?.any (·.toSearchStats == stats) do throw "the result differs from the last report"
       unless stats.distinctStates == states.length ∧ stats.queue == 0 do
-        throw s!"a normal result with {stats.distinctStates} states, and {stats.queue} in the queue"
+        throw s!"{stats.distinctStates} states at the end, and {stats.queue} in the queue"
+    match result with
+    | .normal stats =>
+      unless maxDepth.all (layers.length ≤ ·) do throw "a normal result at the depth bound"
+      checkEnd stats
+    | .reachedDepthBound bound stats =>
+      unless maxDepth == some bound ∧ bound = layers.length - 1 do throw s!"the search has not got to depth {bound}"
+      checkEnd stats
     | .foundViolation .. => if states.all (isSafe sys) then throw "there is no violation"
     | .cancelled => if stopAt.isNone then throw "nobody has cancelled the search"
-    | _ => throw "unexpected result"
 
 /-- The sequential search, and the parallel one with several numbers of workers. -/
 def configs : List (Option ParallelConfig) :=
@@ -143,8 +154,9 @@ def configs : List (Option ParallelConfig) :=
       let sys := sysOf seed (5 + seed * 3 % 47) (1 + seed % 5) bad
       for cfg in configs do
         for stopAt in [none, some (seed % 3), some (seed % 8)] do
-          if let .error e ← check sys cfg stopAt then
-            throw (IO.userError s!"seed {seed}, bad {bad}, {repr cfg}, stop at {stopAt}: {e}")
+          for maxDepth in [none, some (seed % 5)] do
+            if let .error e ← check sys cfg stopAt maxDepth then
+              throw (IO.userError s!"seed {seed}, bad {bad}, {repr cfg}, stop at {stopAt}, bound {maxDepth}: {e}")
 
 /-! ### What a report proves -/
 
@@ -158,22 +170,24 @@ def SafeUpTo (sys : System Nat Nat String) (n : Nat) : Prop :=
   ∀ s, sys.reachableIn (· < n) s → (sys.expand s).violations = []
 
 /-- Search `sys` until a report has at least the depth `n`, and return what the last report proves. -/
-def searchTo (n : Nat) (sys : System Nat Nat String) (cfg : Option ParallelConfig) :
+def searchTo (n : Nat) (sys : System Nat Nat String) (cfg : Option ParallelConfig) (opts : SearchOptions := {}) :
     IO (Option { n // SafeUpTo sys n }) := do
   let last ← IO.mkRef (none : Option { n // SafeUpTo sys n })
   let time ← IO.mkRef 0
-  let monitor : Monitor Nat IO (ReportSound (fp := fingerprint) Nat sys) := {
+  let monitor : Monitor Nat IO (ReportSound (fp := fingerprint) Nat sys opts) := {
     onProgress := fun stats h => last.set <| some
       ⟨stats.depth, h.violations_eq_nil (.of_injectiveOn fun _ _ _ _ h => h)⟩
     shouldStop := return (← last.get).any (n ≤ ·.val)
     now := time.modifyGet fun t => (t + 60000, t + 60000) }
   findReachableThen (fp := fingerprint) (ShardOf := fun V => Std.HashMap Nat V)
-    (monitor := monitor) sys cfg fun _ _ => last.get
+    (monitor := monitor) (opts := opts) sys cfg fun _ _ => last.get
 
 #eval show IO Unit from do
   for cfg in configs do
     -- At the end, the parallel search reports the depth of its last round, one less than after that round.
     unless (← searchTo 50 upwards cfg).any (49 ≤ ·.val) do
       throw (IO.userError s!"{repr cfg}: no proof that a violation takes at least 49 transitions")
+    unless (← searchTo 50 upwards cfg { maxDepth := some 30 }).any (·.val == 30) do
+      throw (IO.userError s!"{repr cfg}: no proof that a violation takes at least 30 transitions")
 
 end ReportedStats

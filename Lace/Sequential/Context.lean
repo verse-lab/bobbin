@@ -57,7 +57,7 @@ end Log
 variable {σ κ σₕ ν : Type} {T : Type → Type}
   [fp : StateFingerprint σ σₕ]
   [LabelTable κ T]
-  (sys : System σ κ ν)
+  (sys : System σ κ ν) (opts : SearchOptions)
 
 /-- The queue holds representatives from the log in order of depth. While the search runs,
 every representative outside the queue is closed, except for the one being processed (`inTransit`). -/
@@ -72,13 +72,19 @@ structure SequentialSearchContext.Invariants
   /-- The queue goes by depth, from the one of the current frontier on. -/
   queue_sorted : (sctx.base.currentFrontierDepth :: sctx.queue.toList.map (·.depth)).Pairwise (· ≤ ·)
   dep_le : ∀ x, (rep x).isSome → dep x ≤ sctx.base.currentFrontierDepth + 1
-  stable_closed : StableClosed sys rep dep
+  /-- What is deeper than the current frontier is still in the queue. -/
+  deeper_queued : ∀ x, (rep x).isSome → sctx.base.currentFrontierDepth < dep x →
+    ∃ item ∈ sctx.queue, item.fingerprint = x
+  /-- The search does not go beyond the depth bound. -/
+  dep_le_bound : ∀ bound, opts.maxDepth = some bound →
+    sctx.base.currentFrontierDepth ≤ bound ∧ ∀ x, (rep x).isSome → dep x ≤ bound
+  stable_closed : StableClosed sys opts rep dep
     (fun x => x ∈ inTransit ∨ ∃ item ∈ sctx.queue, item.fingerprint = x) sctx.base.currentFrontierDepth sctx.base.finished
   termination_sound : TerminationSound sys rep sctx.base.finished
   terminate_empty_queue : sctx.base.finished = some .normal → sctx.queue.isEmpty
 
 abbrev LawfulSequentialSearchContext : Type :=
   Subtype (α := SequentialSearchContext σ κ σₕ ν T) fun sctx =>
-    ∃ rep dep, sctx.Invariants sys none rep dep
+    ∃ rep dep, sctx.Invariants sys opts none rep dep
 
 end Lace

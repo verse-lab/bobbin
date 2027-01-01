@@ -12,7 +12,7 @@ namespace Lace
 variable {σ κ σₕ ν : Type} {T : Type → Type}
   [fp : StateFingerprint σ σₕ]
   [LabelTable κ T]
-  (sys : System σ κ ν)
+  (sys : System σ κ ν) {opts : SearchOptions}
 
 @[expose, inline]
 def initialLogAndRepresentativesCoreSequential (i : Nat)
@@ -53,7 +53,7 @@ theorem initialLogAndRepresentativesSequential_eq_dedupFold (initialStates : Lis
       intro k ; rw [Std.HashMap.mem_keys, Std.HashMap.mem_iff_isSome_getElem?]⟩⟩
 
 theorem SequentialSearchContext.initial_invs :
-    ∃ rep dep, (SequentialSearchContext.initial (fp := fp) sys).Invariants sys none rep dep := by
+    ∃ rep dep, (SequentialSearchContext.initial (fp := fp) sys).Invariants sys opts none rep dep := by
   have h : DedupFoldDescription
       (key := fun x : σ × Nat => fp.view x.1)
       (val := fun x => (LogEntry.init x.2 : LogEntry σₕ))
@@ -88,8 +88,8 @@ theorem SequentialSearchContext.Invariants.setCancelled
   {sq : SizedQueue (QueueItem σₕ σ)}
   {rep : σₕ → Option σ} {dep : σₕ → Nat}
   (h_not_finished : ctx.finished = none)
-  (h : SequentialSearchContext.Invariants sys none ⟨ctx, stats, log, sq⟩ rep dep) :
-  SequentialSearchContext.Invariants sys none ⟨{ ctx with finished := some .cancelled }, stats, log, sq⟩ rep dep :=
+  (h : SequentialSearchContext.Invariants sys opts none ⟨ctx, stats, log, sq⟩ rep dep) :
+  SequentialSearchContext.Invariants sys opts none ⟨{ ctx with finished := some .cancelled }, stats, log, sq⟩ rep dep :=
   { h with
     stable_closed := by simpa [StableClosed, h_not_finished] using h.stable_closed
     termination_sound := trivial
@@ -101,13 +101,13 @@ and all its neighbors have been seen. -/
 theorem SequentialSearchContext.Invariants.finish_stateInTransit
   {sctx : SequentialSearchContext σ κ σₕ ν T}
   {rep : σₕ → Option σ} {dep : σₕ → Nat} {fpSt : σₕ} {curr : σ}
-  (h : sctx.Invariants sys (some fpSt) rep dep)
+  (h : sctx.Invariants sys opts (some fpSt) rep dep)
   (h_not_finished : sctx.base.finished = none)
   (h_rep : rep fpSt = some curr) (h_dep : dep fpSt = sctx.base.currentFrontierDepth)
-  (h_no_violations : (sys.expand curr).violations = [])
-  (h_neighbors_seen : ∀ l v, (l, v) ∈ (sys.expand curr).succs →
+  (h_no_violations : (sys.visitAt opts (dep fpSt) curr).violations = [])
+  (h_neighbors_seen : ∀ l v, (l, v) ∈ (sys.visitAt opts (dep fpSt) curr).succs →
     (fp.view v) ∈ sctx.log) :
-  sctx.Invariants sys none rep dep := by
+  sctx.Invariants sys opts none rep dep := by
   have h_closed := h.stable_closed
   refine { h with stable_closed := ?_ }
   rw [h_not_finished] at h_closed ⊢
@@ -123,21 +123,26 @@ theorem SequentialSearchContext.Invariants.finish_stateInTransit
 abbrev SequentialSearchContext.stats (sctx : SequentialSearchContext σ κ σₕ ν T) : SearchStats κ :=
   sctx.base.stats sctx.actionStats sctx.queue.size sctx.log.size
 
-/-- The statistics are sound at any moment, and at a normal end nothing is pending. -/
+/-- The statistics are sound at any moment. At a normal end nothing is pending, and at the depth bound the
+queue is empty. -/
 theorem SequentialSearchContext.stats_sound {sctx : SequentialSearchContext σ κ σₕ ν T}
-    (h : ∃ rep dep, sctx.Invariants sys none rep dep) :
-    ReportSound σₕ sys sctx.stats ∧
-      (sctx.base.finished = some .normal → ∃ reps, sctx.stats.Sound σₕ sys reps) := by
+    (h : ∃ rep dep, sctx.Invariants sys opts none rep dep) :
+    ReportSound σₕ sys opts sctx.stats ∧
+      (sctx.base.finished = some .normal → ∃ reps, sctx.stats.Sound σₕ sys reps) ∧
+      ∀ bound, sctx.base.finished = some (.reachedDepthBound bound) →
+        sctx.stats.depth = bound ∧ sctx.stats.queue = 0 := by
   obtain ⟨rep, dep, h⟩ := h
   have h_queue {item} : item ∈ sctx.queue ↔ item ∈ sctx.queue.toList := SizedQueue.mem_toList ..
   refine h.stable_closed.stats_sound h.termination_sound h.log_invs
     (fun _ => Std.HashMap.mem_keys.trans Std.HashMap.mem_iff_isSome_getElem?) Std.HashMap.nodup_keys
     Std.HashMap.length_keys.symm (queue := sctx.queue.toList.map (·.fingerprint)) ?_ h.queue_nodup ?_ ?_ ?_
+    h.dep_le_bound ?_
   · simp [h_queue]
   · simp [SequentialSearchContext.stats, BaseSearchContext.stats, SizedQueue.toList, SizedQueue.h_size]
   · have h_sorted := (List.pairwise_cons.mp h.queue_sorted).1
     simp only [List.forall_mem_map, ← h_queue] at h_sorted ⊢
     exact fun item hi => ⟨by simp [h.queue_rep item hi], h.queue_dep item hi ▸ h_sorted item hi⟩
+  · simpa [h_queue, BaseSearchContext.stats] using h.deeper_queued
   · intro hf ; have := h.terminate_empty_queue hf
     rw [SizedQueue.not_mem_iff_isEmpty] at this
     simpa [List.eq_nil_iff_forall_not_mem, ← h_queue] using this
@@ -145,7 +150,7 @@ theorem SequentialSearchContext.stats_sound {sctx : SequentialSearchContext σ �
 /-- After a normal end, the search has seen all reachable states. -/
 theorem SequentialSearchContext.bfs_completeness
   {sctx : SequentialSearchContext σ κ σₕ ν T}
-  (h : ∃ rep dep, sctx.Invariants sys none rep dep)
+  (h : ∃ rep dep, sctx.Invariants sys opts none rep dep)
   (h_explore_all : sctx.base.finished = some .normal)
   (h_view : sys.ViewCongruent σₕ) :
   ∀ s : σ, sys.reachable s → (fp.view s) ∈ sctx.log := by

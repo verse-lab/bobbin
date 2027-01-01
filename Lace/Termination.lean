@@ -39,11 +39,11 @@ variable [fp : StateFingerprint σ σₕ] {ShardOf : Type → Type} [Membership 
 include h_finite
 
 /-- In `Option`, the search with the default monitor always gets to `finish`, with a violation or with
-nothing left to explore. -/
+nothing left to explore, within the bound of `opts` if there is one. -/
 theorem findReachableThen_eq_finish
-    (finish : (result : Result σ κ σₕ ν) → ResultSound sys result → Option α) :
-    ∃ result sound, result.isConclusive ∧
-      findReachableThen (ShardOf := ShardOf) (monitor := {}) sys parallelCfg finish = finish result sound := by
+    (finish : (result : Result σ κ σₕ ν) → ResultSound sys result → Option α) (opts : SearchOptions) :
+    ∃ result sound, result.isConclusive opts ∧
+      findReachableThen (ShardOf := ShardOf) (monitor := {}) sys parallelCfg finish opts = finish result sound := by
   have h_keeping {β : Type} {keep : β} {act : Option α} :
       ((keepingThen keep act).bind fun p => some p.1) = act := by unfold keepingThen ; cases act <;> rfl
   cases parallelCfg with
@@ -57,13 +57,14 @@ theorem findReachableThen_eq_finish
 
 /-- The search has the same value whatever order `partial_fixpoint` works with, while the value of a loop
 that never ends depends on it. This says nothing about a monad with only one such order, as `Option`. -/
-theorem findReachableThen_order_irrel [monitor : Monitor κ m (ReportSound σₕ sys)]
+theorem findReachableThen_order_irrel
     (finish : (result : Result σ κ σₕ ν) → ResultSound sys result → m α)
     (o₁ o₂ : ∀ α, Lean.Order.CCPO (m α))
     (h₁ : @Lean.Order.MonoBind m _ fun α => (o₁ α).toPartialOrder)
-    (h₂ : @Lean.Order.MonoBind m _ fun α => (o₂ α).toPartialOrder) :
-    @findReachableThen _ _ _ _ _ m _ _ o₁ h₁ _ _ sys fp ShardOf _ _ parallelCfg monitor finish =
-      @findReachableThen _ _ _ _ _ m _ _ o₂ h₂ _ _ sys fp ShardOf _ _ parallelCfg monitor finish := by
+    (h₂ : @Lean.Order.MonoBind m _ fun α => (o₂ α).toPartialOrder)
+    (opts : SearchOptions) [monitor : Monitor κ m (ReportSound σₕ sys opts)] :
+    @findReachableThen _ _ _ _ _ m _ _ o₁ h₁ _ _ sys fp ShardOf _ _ parallelCfg finish opts monitor =
+      @findReachableThen _ _ _ _ _ m _ _ o₂ h₂ _ _ sys fp ShardOf _ _ parallelCfg finish opts monitor := by
   unfold findReachableThen
   rw [breadthFirstSearchSequential_order_irrel (fp := fp) h_finite o₁ o₂ h₁ h₂]
   split

@@ -123,7 +123,7 @@ variable {σ κ σₕ ν : Type} {T : Type → Type}
   [fp : StateFingerprint σ σₕ]
   [LabelTable κ T]
   {Shard : Type} [Membership σₕ Shard] {numShards : PosUSize}
-  (sys : System σ κ ν)
+  (sys : System σ κ ν) (opts : SearchOptions)
 
 /-- The frontier holds representatives from the log at the current depth. While the search runs,
 every representative outside the frontier is closed. -/
@@ -136,14 +136,20 @@ structure MapReduceSearchContextMain.Invariants [MapShard σₕ (LogEntry σₕ)
   tovisit_nodup : (mctx.tovisit.map (·.fingerprint)).Nodup
   tovisit_len : mctx.tovisitLen = mctx.tovisit.length
   dep_le : ∀ x, (rep x).isSome → dep x ≤ mctx.base.currentFrontierDepth
-  stable_closed : StableClosed sys rep dep
+  /-- What is as deep as the frontier is on it. -/
+  deepest_tovisit : ∀ x, (rep x).isSome → dep x = mctx.base.currentFrontierDepth →
+    ∃ item ∈ mctx.tovisit, item.fingerprint = x
+  /-- The search does not go beyond the depth bound. -/
+  dep_le_bound : ∀ bound, opts.maxDepth = some bound →
+    mctx.base.completedDepth ≤ bound ∧ ∀ x, (rep x).isSome → dep x ≤ bound
+  stable_closed : StableClosed sys opts rep dep
     (fun x => ∃ item ∈ mctx.tovisit, item.fingerprint = x) mctx.base.completedDepth mctx.base.finished
   termination_sound : TerminationSound sys rep mctx.base.finished
   terminate_empty_queue : mctx.base.finished = some .normal → mctx.tovisit.isEmpty
 
 abbrev LawfulMapReduceSearchContextMain [MapShard σₕ (LogEntry σₕ) Shard] : Type :=
   Subtype (α := MapReduceSearchContextMain σ κ σₕ ν T Shard numShards) fun mctx =>
-    ∃ rep dep, mctx.Invariants sys rep dep
+    ∃ rep dep, mctx.Invariants sys opts rep dep
 
 /-- A worker queues the successors of the items it has processed (`visited`), and finishes only with a
 violation of one of them. While it runs, it has collected the successors of all of them, except for the

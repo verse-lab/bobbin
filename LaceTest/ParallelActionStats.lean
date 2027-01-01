@@ -69,7 +69,7 @@ def check {κ : Type} [BEq κ] (search : String) (label : Fin nBits → κ)
 
 def checkSequential {κ : Type} {T : Type → Type} [BEq κ] [LabelTable κ T]
     (label : Fin nBits → κ) : IO Unit := do
-  let res ← breadthFirstSearchSequential (fp := fingerprint) (T := T) (monitor := {}) (sys label) 60000
+  let res ← breadthFirstSearchSequential (fp := fingerprint) (T := T) (monitor := {}) (sys label) 60000 {}
   let sctx := res.val.val
   check "sequential" label (LabelTable.toList (κ := κ) sctx.actionStats)
     (logLookup sctx.log)
@@ -79,7 +79,7 @@ def checkParallel {κ : Type} {T : Type → Type} [BEq κ] [LabelTable κ T]
     (label : Fin nBits → κ) (numSubTasks : Nat) : IO Unit := do
   let res ← breadthFirstSearchParallel (fp := fingerprint) (T := T) (monitor := {})
     (Shard := Std.HashMap Mask (LogEntry Mask)) (sys label)
-    { numSubTasks, thresholdToParallel := 1 }
+    { numSubTasks, thresholdToParallel := 1 } {}
   let mctx := res.val.val
   check s!"parallel, {numSubTasks} workers" label
     (LabelTable.toList (κ := κ)

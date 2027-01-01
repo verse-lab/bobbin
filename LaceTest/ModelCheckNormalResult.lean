@@ -55,7 +55,7 @@ theorem Safe.of_normal {sys : System Count Unit String} {stats : SearchStats Uni
 /-- Search `sys`, and return what a normal result proves, or else the state with a violation. -/
 def search (sys : System Count Unit String) (cfg : Option ParallelConfig) :
     IO (Except (Option Count) { n // Safe sys n }) :=
-  findReachableThen (σₕ := Count) (ShardOf := HAMTMapShard Count) (monitor := {}) sys cfg fun
+  findReachableThen (σₕ := Count) (ShardOf := HAMTMapShard Count) (monitor := {}) (opts := {}) sys cfg fun
     | .normal stats, sound => pure (.ok ⟨stats.distinctStates, .of_normal sound⟩)
     | .foundViolation _ _ t, _ => pure (.error (some t.lastState))
     | _, _ => pure (.error none)
@@ -112,7 +112,7 @@ example : ¬ ∀ s, sys.reachable s → (sys.expand s).violations = [] :=
 #eval do
   for cfg in configs do
     let result ← findReachableThen (m := IO) (σₕ := Bool) (ShardOf := TreeMapShard Bool)
-      (monitor := {}) sys cfg fun result _ => pure result
+      (monitor := {}) (opts := {}) sys cfg fun result _ => pure result
     unless result matches .normal { distinctStates := 2, .. } do
       throw (IO.userError s!"{repr cfg}: expected a normal result with 2 states")
 

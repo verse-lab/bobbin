@@ -44,7 +44,8 @@ def tables [BEq σ] [LawfulBEq σ] [Hashable σ] [LawfulHashable σ] (sys : Syst
   let tables ← IO.mkRef []
   let monitor {Sound} : Monitor Unit IO Sound := { onFinished := fun read => tables.set (read ()) }
   let _ : StateView σ σ := ⟨id⟩
-  findReachableThen (σₕ := σ) (fp := .mk) (ShardOf := ShardOf) (monitor := monitor) sys cfg fun _ _ => tables.get
+  findReachableThen (σₕ := σ) (fp := .mk) (ShardOf := ShardOf) (monitor := monitor) (opts := {})
+    sys cfg fun _ _ => tables.get
 
 def eight : Option ParallelConfig := some { numSubTasks := 8, thresholdToParallel := 1 }
 
@@ -86,7 +87,7 @@ instance : StateView Nat Nat := ⟨id⟩
   for cfg in [none, some { numSubTasks := 3, thresholdToParallel := 1 }] do
     let search {σ : Type} (sys : System σ Unit String) (fp : StateFingerprint σ Nat) :
         IO (Result σ Unit Nat String) :=
-      findReachableThen (fp := fp) (ShardOf := TreeMapShard Nat) (monitor := {}) sys cfg
+      findReachableThen (fp := fp) (ShardOf := TreeMapShard Nat) (monitor := {}) (opts := {}) sys cfg
         fun result _ => pure result
     unless (← search (packed 64 true) (.ofHashNat Nat)) matches .normal { distinctStates := 32, .. } do
       throw (IO.userError s!"{repr cfg}: with hashes, the search should end after 32 states")

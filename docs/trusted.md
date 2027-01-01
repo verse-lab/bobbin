@@ -3,7 +3,7 @@
 ## Proved
 
 - **A reported violation is real.** It comes with an execution of your `System` from an initial state to a state that has it.
-- **The search misses nothing**, if the fingerprint satisfies [a condition](specifying-the-search.md#the-condition-on-the-fingerprint). If it explores everything and finds no violation, no reachable state has one. If it reports one, no execution with fewer transitions ends in a state with a violation.
+- **The search misses nothing**, if the fingerprint satisfies [a condition](specifying-the-search.md#the-condition-on-the-fingerprint). If it explores everything and finds no violation, no reachable state has one. If it finds none up to a depth bound, no state within the bound has one; at the bound itself, this covers the violations that `System.checkAtBound` looks for, by default all. If it reports one, no execution with fewer transitions ends in a state with a violation.
 - **Three of the reported numbers are right**, also while the search still runs: the distinct states, the states in the queue, and the depth.
 - **The search ends**, if the reachable states have finitely many fingerprints.
 
@@ -13,7 +13,7 @@ This covers the sequential and the parallel search, with any number of workers a
 
 ## Up to you
 
-- **The system.** The guarantees are about the `System` you supply. What they say about the model you have in mind depends on how faithfully `initStates` and `expand` capture it.
+- **The system.** The guarantees are about the `System` you supply. What they say about the model you have in mind depends on how faithfully `initStates` and `expand` capture it, and, for a search with a depth bound, `checkAtBound`.
 - **The fingerprint.** If two reachable states share a fingerprint, the search counts them as one, and may miss a violation or a shorter trace to one. So without a proof of [the condition](specifying-the-search.md#the-condition-on-the-fingerprint), a `normal` result only means that the search found no violation. This includes the hashes of `StateFingerprint.ofHash` and `StateFingerprint.ofHashNat`.
 - **Foreign code.** If `expand` or an instance you pass runs code behind `extern` or `implemented_by`, that code has to agree with its Lean definition and be safe to call from several threads at once.
 
@@ -27,6 +27,8 @@ This covers the sequential and the parallel search, with any number of workers a
 
 ## Not proved
 
-Nothing is proved about the statistics `statesFound` and `actionStats`, nor about a `reachedDepthBound` result, which no search returns yet. The `depth` in a `normal` result should be the number of transitions that lead to the farthest reachable state, but this is not proved either. [ReportedStats.lean](../LaceTest/ReportedStats.lean) compares all reported statistics with an enumeration of the reachable states of small systems.
+Nothing is proved about the statistics `statesFound` and `actionStats`. While a search checks the states at its depth bound, the number in the queue is only proved to be at most the number of states that are not expanded. The `depth` in a `normal` result should be the number of transitions that lead to the farthest reachable state, but this is not proved either. [ReportedStats.lean](../LaceTest/ReportedStats.lean) compares all reported statistics with an enumeration of the reachable states of small systems.
+
+A search with a depth bound sees only finitely many states, so it should end even if infinitely many are reachable. The theorems about termination do not cover this, since they need finitely many fingerprints for all reachable states.
 
 Nothing is proved about the `TableStats` that `Monitor.onFinished` can get either. [HashCollisions.lean](../LaceTest/HashCollisions.lean) checks them on a few systems.

@@ -25,7 +25,7 @@ namespace ListSplit
 /-- Non-tail-recursive specification function. Splits a list into `n` parts.
 The first `numLarge` parts have `chunkSize + 1` elements; the rest have `chunkSize`.
 The last part always gets all remaining elements. -/
-def splitListSpec (chunkSize numLarge : Nat) : (n : Nat) → List α → List (List α)
+noncomputable def splitListSpec (chunkSize numLarge : Nat) : (n : Nat) → List α → List (List α)
   | 0, _ => []
   | n + 1, remaining =>
     let curSize := if numLarge > 0 then chunkSize + 1 else chunkSize

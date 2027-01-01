@@ -64,7 +64,7 @@ each time Lean loads the machine code of this file. -/
 def prove (cfg : Option ParallelConfig) (n : Nat) :
     Option (PLift (∀ s, (lock n).reachable s → s.Exclusive)) :=
   findReachableThen (σₕ := State n) (ShardOf := HAMTMapShard (State n)) (monitor := {})
-    (lock n) cfg fun
+    (opts := {}) (lock n) cfg fun
     | .normal _, sound => some ⟨fun s h => by
         simpa [lock] using sound.violations_eq_nil (.of_injectiveOn fun _ _ _ _ h => h) s h⟩
     | _, _ => none
@@ -96,9 +96,9 @@ info: 'FilterLock.exclusive_5' depends on axioms: [propext,
 --   it 8 s and 4 GB; `lock 5` has 11365 states.
 example (cfg : ParallelConfig)
     (ctx : LawfulMapReduceSearchContextMain (T := LabelHashMap (Fin 5))
-      (Shard := HAMTMapShard (State 5) (LogEntry (State 5))) (numShards := cfg.numShards) (lock 5))
+      (Shard := HAMTMapShard (State 5) (LogEntry (State 5))) (numShards := cfg.numShards) (lock 5) {})
     (h_not_finished : ctx.val.base.finished = none) :
-    (breadthFirstSearchParallel.loop (m := Option) (monitor := {}) (lock 5) cfg
+    (breadthFirstSearchParallel.loop (m := Option) (monitor := {}) (lock 5) {} cfg
       ⟨{ ctx.val with base := { ctx.val.base with finished := some .cancelled } },
         ctx.property.imp fun _ h => h.imp fun _ h => h.setCancelled h_not_finished⟩ 0).isSome = true := by
   fail_if_success rfl

@@ -21,12 +21,12 @@ variable {σ κ σₕ ν : Type} {T : Type → Type} [LabelTable κ T] [fp : Sta
   (h_finite : sys.HasFiniteReachableFingerprints σₕ)
 
 def search : Option { result : Result σ κ σₕ ν // ResultSound sys result } :=
-  findReachableThen (ShardOf := HAMTMapShard σₕ) (monitor := {}) sys cfg
+  findReachableThen (ShardOf := HAMTMapShard σₕ) (monitor := {}) (opts := {}) sys cfg
     fun result sound => some ⟨result, sound⟩
 
 include h_finite in
 theorem search_ends : ∃ r, search (fp := fp) sys cfg = some r ∧ r.val.isConclusive :=
-  let ⟨_, _, h, h_eq⟩ := findReachableThen_eq_finish sys cfg h_finite _
+  let ⟨_, _, h, h_eq⟩ := findReachableThen_eq_finish sys cfg h_finite _ (opts := {})
   ⟨_, h_eq, h⟩
 
 def run : { result : Result σ κ σₕ ν // ResultSound sys result ∧ result.isConclusive } :=
@@ -133,8 +133,8 @@ example {σ : Type} [Hashable σ] (sys : System σ Unit String) (cfg : Option Pa
     (finish : (result : Result σ Unit UInt64 String) → ResultSound sys result → IO Unit)
     (e : IO.Error) :
     @findReachableThen _ _ _ _ _ IO _ _ (orderWith e) (orderWith_mono e) _ _ sys _
-      (TreeMapShard UInt64) _ _ cfg _ finish =
-      findReachableThen (ShardOf := TreeMapShard UInt64) sys cfg finish :=
+      (TreeMapShard UInt64) _ _ cfg finish {} _ =
+      findReachableThen (ShardOf := TreeMapShard UInt64) (opts := {}) sys cfg finish :=
   findReachableThen_order_irrel sys cfg (StateFingerprint.ofHash_finite sys) finish ..
 
 end Order
@@ -151,9 +151,9 @@ open Lean.Order
 -- The counter modulo `n + 1` has `n + 1` states, and `n + 3` layers are enough, whatever the monitor does.
 example (n : Nat) [Monitor Unit IO (ReportSound (fp := Exact.fingerprint) Exact.Count (Exact.counter (n + 1)))]
     (g) (t : Nat) :
-    breadthFirstSearchSequential.loop (T := LabelHashMap Unit) (fp := Exact.fingerprint) (Exact.counter (n + 1)) 1000
+    breadthFirstSearchSequential.loop (T := LabelHashMap Unit) (fp := Exact.fingerprint) (Exact.counter (n + 1)) {} 1000
         ⟨.initial _, SequentialSearchContext.initial_invs _⟩ t =
-      Nat.repeat (breadthFirstSearchSequential.loop.body (m := IO) (Exact.counter (n + 1)) 1000) (n + 3) g
+      Nat.repeat (breadthFirstSearchSequential.loop.body (m := IO) (Exact.counter (n + 1)) {} 1000) (n + 3) g
         ⟨.initial _, SequentialSearchContext.initial_invs _⟩ t := by
   have := breadthFirstSearchSequential.loop_initial_eq_repeat (m := IO) (T := LabelHashMap Unit)
     (updateTimeInterval := 1000) (counter_mem_range n) g t
@@ -164,8 +164,8 @@ example {m : Type → Type} [Monad m] [MonadTaskSpawn m] [∀ α, CCPO (m α)] [
     (sys : System σ Unit String) (cfg : ParallelConfig) [Monitor Unit m (ReportSound (fp := .ofHash σ) UInt64 sys)] :
     ∃ n, ∀ g mctx t,
       breadthFirstSearchParallel.loop (m := m) (T := LabelHashMap Unit) (fp := .ofHash σ)
-          (Shard := TreeMapShard UInt64 (LogEntry UInt64)) sys cfg mctx t =
-        Nat.repeat (breadthFirstSearchParallel.loop.body (fp := .ofHash σ) sys cfg) n g mctx t :=
+          (Shard := TreeMapShard UInt64 (LogEntry UInt64)) sys {} cfg mctx t =
+        Nat.repeat (breadthFirstSearchParallel.loop.body (fp := .ofHash σ) sys {} cfg) n g mctx t :=
   let ⟨L, hL⟩ := StateFingerprint.ofHash_finite sys
   ⟨L.length + 2, breadthFirstSearchParallel.loop_eq_repeat (fp := .ofHash σ) hL⟩
 

@@ -23,7 +23,7 @@ def search [BEq κ] [Hashable κ] [fp : StateFingerprint σ σₕ] (sys : System
     IO ({ _n : Nat // ∀ s, sys.reachable s → (sys.expand s).violations = [] } ⊕
       { t : Trace σ κ // ∀ t' : Trace σ κ, t'.isValid sys →
         (sys.expand t'.lastState).violations ≠ [] → t.length ≤ t'.length }) :=
-  findReachableThen (ShardOf := HAMTMapShard σₕ) (monitor := {}) sys cfg fun
+  findReachableThen (ShardOf := HAMTMapShard σₕ) (monitor := {}) (opts := {}) sys cfg fun
     | .normal stats, sound => return .inl ⟨stats.distinctStates, sound.violations_eq_nil h⟩
     | .foundViolation _ _ t, sound => return .inr ⟨t, sound.2.2 h⟩
     | .cancelled, _ | .reachedDepthBound .., _ => throw (IO.userError "the search did not finish")
@@ -63,7 +63,7 @@ example : ¬ sys.ViewWithin (fp := collision) Exact.Count R := by
 #eval do
   for cfg in configs do
     let result ← findReachableThen (m := IO) (fp := collision) (ShardOf := HAMTMapShard Exact.Count)
-      (monitor := {}) sys cfg fun result _ => pure result
+      (monitor := {}) (opts := {}) sys cfg fun result _ => pure result
     unless result matches .foundViolation ⟨3⟩ _
         (.step (.step (.step (.init 0 ⟨0⟩) 0 () ⟨1⟩) 0 () ⟨2⟩) 0 () ⟨3⟩) do
       throw (IO.userError s!"{repr cfg}: expected the trace from 0 to 3, but got {repr result}")
@@ -137,6 +137,12 @@ example (h : ResultSound (σₕ := Fin 3 × Fin 3) (sys true) (.normal stats)) :
       | throw (IO.userError s!"{repr cfg}: expected a violation")
     unless t.length == 4 do
       throw (IO.userError s!"{repr cfg}: expected a trace with 4 steps, but got {repr t}")
+    -- A search with a smaller bound proves that three steps lead to none, in all of the merged states.
+    let _ : PLift (∀ s, (sys false).reachableIn (· ≤ 3) s → ((sys false).expand s).violations = []) ←
+      findReachableThen (ShardOf := HAMTMapShard (Fin 3 × Fin 3)) (monitor := {})
+        (opts := { maxDepth := some 3 }) (sys false) cfg fun
+        | .reachedDepthBound 3 _, sound => return ⟨sound.1 ((congruent false).mono fun _ h => h.reachable)⟩
+        | _, _ => throw (IO.userError s!"{repr cfg}: expected to reach the bound")
 
 end Symmetric
 

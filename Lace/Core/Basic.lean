@@ -92,7 +92,7 @@ structure SearchStats (κ : Type) where
   statesFound : Nat
   /-- The states seen, one for each fingerprint. -/
   distinctStates : Nat
-  /-- The states seen but not yet expanded. -/
+  /-- The states seen but not yet expanded. Those at the depth bound leave the queue once they are checked. -/
   queue : Nat
   /-- The statistics of each label. Labels without transitions can be missing. -/
   actionStats : List (κ × ActionStat)
@@ -144,10 +144,24 @@ structure ParallelConfig where
 deriving Inhabited, Repr
 
 structure SearchOptions where
-  -- TODO Nothing reads this yet. The searches are to handle it.
-  /-- The initial states are at depth `0`. `none` means no bound. -/
+  /-- The greatest depth to look at. The initial states are at depth `0`, and the successors of a
+  state are one deeper. A search does not go on from the states at depth `maxDepth`, and checks in
+  them what `System.checkAtBound` says. `none` means no bound. -/
   maxDepth : Option Nat := none
 deriving Repr, Inhabited
+
+/-- Whether a search does not go on from the states at `depth`. -/
+@[inline]
+def SearchOptions.atBound (opts : SearchOptions) (depth : Nat) : Bool :=
+  opts.maxDepth.any (· ≤ depth)
+
+theorem SearchOptions.atBound_eq_false_iff {opts : SearchOptions} {depth : Nat} :
+    opts.atBound depth = false ↔ ∀ bound, opts.maxDepth = some bound → depth < bound := by
+  unfold atBound ; cases opts.maxDepth <;> simp
+
+/-- What a search with the options `opts` sees of the state `s` at `depth`. -/
+abbrev System.visitAt (sys : System σ κ ν) (opts : SearchOptions) (depth : Nat) (s : σ) : Expansion κ σ ν :=
+  sys.visit (opts.atBound depth) s
 
 /-- Why a search ended. -/
 inductive TerminationReason (σₕ ν : Type) where
@@ -157,6 +171,12 @@ inductive TerminationReason (σₕ ν : Type) where
   | reachedDepthBound (depth : Nat)
   | cancelled
 deriving Inhabited, Hashable, BEq, Repr
+
+/-- Why a search ends that has nothing left to do, if the last states it has checked are at `depth`. -/
+def SearchOptions.endReason (opts : SearchOptions) (depth : Nat) : TerminationReason σₕ ν :=
+  match opts.maxDepth with
+  | some bound => if bound ≤ depth then .reachedDepthBound bound else .normal
+  | none => .normal
 
 /-- What the sequential search and the parallel search both keep track of. -/
 structure BaseSearchContext (σₕ ν : Type) where

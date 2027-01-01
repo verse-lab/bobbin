@@ -17,26 +17,37 @@ default monitor callbacks. -/
 
 /-! ### How a search ends -/
 
-/-- The search ended by itself: it found a violation, or had nothing left to explore. -/
-def TerminationReason.isConclusive {σₕ ν : Type} : TerminationReason σₕ ν → Bool
-  | .normal | .foundViolation .. => true
-  | .reachedDepthBound _ | .cancelled => false
+-- CHECK Might change `isConclusive`s into `Prop`
 
-/-- The result of a search that ended by itself: a violation, or nothing left to explore. -/
-def Result.isConclusive {σ κ σₕ ν : Type} : Result σ κ σₕ ν → Bool
+/-- The search ended by itself: it found a violation, or had nothing left to explore, within the
+bound of `opts` if there is one. -/
+def TerminationReason.isConclusive {σₕ ν : Type} (opts : SearchOptions := {}) : TerminationReason σₕ ν → Bool
+  | .normal | .foundViolation .. => true
+  | .reachedDepthBound bound => opts.maxDepth == some bound
+  | .cancelled => false
+
+/-- The result of a search that ended by itself: a violation, or nothing left to explore, within the
+bound of `opts` if there is one. -/
+def Result.isConclusive {σ κ σₕ ν : Type} (opts : SearchOptions := {}) : Result σ κ σₕ ν → Bool
   | .normal _ | .foundViolation .. => true
-  | .reachedDepthBound .. | .cancelled => false
+  | .reachedDepthBound bound _ => opts.maxDepth == some bound
+  | .cancelled => false
+
+theorem SearchOptions.endReason_isConclusive {σₕ ν : Type} (opts : SearchOptions) (depth : Nat) :
+    (opts.endReason depth : TerminationReason σₕ ν).isConclusive opts := by
+  unfold endReason TerminationReason.isConclusive ; grind
 
 theorem searchResult_isConclusive {σ κ σₕ ν : Type} (sys : System σ κ ν) [StateFingerprint σ σₕ]
-    {ctx : BaseSearchContext σₕ ν} {look : LogLookup σₕ} {stats : SearchStats κ} {h h_fin}
-    (h_concl : ctx.finished.all (·.isConclusive)) :
-    (searchResult sys ctx look stats h h_fin).isConclusive := by
+    {ctx : BaseSearchContext σₕ ν} {look : LogLookup σₕ} {stats : SearchStats κ} {h h_fin} {opts : SearchOptions}
+    (h_concl : ctx.finished.all (·.isConclusive opts)) :
+    (searchResult sys ctx look stats h h_fin).isConclusive opts := by
   unfold searchResult ; split
   case h_5 hf => simp [hf] at h_fin
   all_goals simp_all [TerminationReason.isConclusive, Result.isConclusive]
 
 theorem isConclusive_of_foundViolation {σₕ ν : Type} {finished : Option (TerminationReason σₕ ν)}
-    (h : finished = none ∨ ∃ x v, finished = some (.foundViolation x v)) : finished.all (·.isConclusive) := by
+    {opts : SearchOptions}
+    (h : finished = none ∨ ∃ x v, finished = some (.foundViolation x v)) : finished.all (·.isConclusive opts) := by
   rcases h with rfl | ⟨_, _, rfl⟩ <;> rfl
 
 /-- The fingerprints of all reachable states are covered by a single finite list. -/
@@ -60,7 +71,7 @@ theorem LogInvariants.length_le {σ κ σₕ ν : Type} [fp : StateFingerprint �
 
 /-- The body of `f`, a function that `partial_fixpoint` defines, with the recursive call as a parameter:
 `bodyOf f (by delta f ; rfl)`. -/
-def bodyOf {α : Type} [Lean.Order.CCPO α] {F : α → α} {hF : Lean.Order.monotone F} (f : α)
+noncomputable def bodyOf {α : Type} [Lean.Order.CCPO α] {F : α → α} {hF : Lean.Order.monotone F} (f : α)
     (_ : f = Lean.Order.fix F hF) : α → α := F
 
 theorem eq_bodyOf {α : Type} [Lean.Order.CCPO α] {F : α → α} {hF : Lean.Order.monotone F} {f : α}

@@ -119,7 +119,7 @@ namespace IndexArray
 -- So `map` into `Fin` might introduce additional time consumption?
 
 /-- Push the `· < n` proof of `ns` onto every element. This is a spec only. -/
-def toFinList {n : Nat} (ns : IndexArray n) : List (Fin n) :=
+noncomputable def toFinList {n : Nat} (ns : IndexArray n) : List (Fin n) :=
   ns.val.toList.pmap (fun i h => ⟨i, h⟩) (fun i hi => ns.property i (Array.mem_toList_iff.mp hi))
 
 theorem mem_toFinList {n : Nat} {ns : IndexArray n} {j : Fin n} :
@@ -129,8 +129,7 @@ theorem map_val_toFinList {n : Nat} (ns : IndexArray n) :
     ns.toFinList.map Fin.val = ns.val.toList := by
   simp [toFinList, List.map_pmap, List.pmap_eq_map]
 
-@[inline]
-def toItemsList {items : Array α} (ns : IndexArray items.size) : List α :=
+noncomputable def toItemsList {items : Array α} (ns : IndexArray items.size) : List α :=
   ns.val.attach.toList.map fun ⟨a, ha⟩ => items[a]'(ns.property _ ha)
 
 theorem toItemsList_eq_map_toFinList {items : Array α} (ns : IndexArray items.size) :
@@ -162,7 +161,7 @@ theorem LawfulLayerBuckets.uget_boundedBuckets {b : LawfulLayerBuckets σ κ σ�
   simp [LawfulLayerBuckets.boundedBuckets, VectorUSize.uget, Array.uget]
 
 /-- The items of a bucket of `b`, by the numbers in it. -/
-def LawfulLayerBuckets.getBucketItemsListByIndices (b : LawfulLayerBuckets σ κ σₕ numShards) (s : USize) (hs : s < numShards) :
+noncomputable def LawfulLayerBuckets.getBucketItemsListByIndices (b : LawfulLayerBuckets σ κ σₕ numShards) (s : USize) (hs : s < numShards) :
     List (MapReduceQueueItem σₕ σ κ) :=
   b.boundedBuckets.uget s hs |>.toItemsList
 
@@ -212,7 +211,7 @@ def mergeShard (items : Array (MapReduceQueueItem σₕ σ κ))
         MapShard.insert acc.shard x.fingerprint x.entry, x.countDistinct acc.distinctStates⟩
 
 /-- The kept items of `m`, last first. This is a spec only. -/
-def ShardMerge.keptItems (items : Array (MapReduceQueueItem σₕ σ κ)) (m : ShardMerge Shard T items.size) :
+noncomputable def ShardMerge.keptItems (items : Array (MapReduceQueueItem σₕ σ κ)) (m : ShardMerge Shard T items.size) :
     List (MapReduceQueueItem σₕ σ κ) :=
   m.kept.toItemsList.reverse
 
@@ -343,7 +342,7 @@ def reorderUsingMarks (items : Array (MapReduceQueueItem σₕ σ κ)) (kept : A
     (init : List (MapReduceQueueItem σₕ σ κ)) := keptInOrder items (keptMarks items kept) init
 
 /-- Spec only -/
-def flattenNestedIndexArray (arr : Array (IndexArray n)) : List Nat :=
+noncomputable def flattenNestedIndexArray (arr : Array (IndexArray n)) : List Nat :=
   arr.toList.flatMap (·.val.toList)
 
 omit fp [Membership σₕ Shard] [MapShard σₕ (LogEntry σₕ) Shard] in

@@ -5,7 +5,7 @@ Lace proves statements about the `System` you supply. This page says what they a
 | Statement | Where you get the proof |
 | --- | --- |
 | [`ResultSound sys result`](#the-result) | The last argument of [`findReachableThen`](../Lace/Checker.lean) gets it with the result. |
-| [`ReportSound σₕ sys stats`](#the-statistics) | [`Monitor.onProgress`](../Lace/Core/Monitor.lean) gets it with every report. |
+| [`ReportSound σₕ sys opts stats`](#the-statistics) | [`Monitor.onProgress`](../Lace/Core/Monitor.lean) gets it with every report. |
 | [The search ends](#termination) | Theorems in [Termination.lean](../Lace/Termination.lean) and the files it imports |
 
 ## The condition on the fingerprint
@@ -17,7 +17,7 @@ A search tells states apart by their fingerprints, and expands one state for eac
 - `viol`: if `s` and `t` are reachable and related, and `s` has a violation, then so does `t`.
 - `step`: if `s` and `t` are reachable and related, then every successor of `s` is related to a successor of `t`.
 
-The labels of the transitions and the violations themselves can differ.
+The labels of the transitions and the violations themselves can differ. For a [`.reachedDepthBound` result](#the-result), the condition only has to hold for the states within the bound. For an example, see [DepthBound.lean](../LaceTest/DepthBound.lean).
 
 Below, `h_view` is a proof of this condition. It depends on the fingerprint:
 
@@ -40,7 +40,8 @@ Match on the result and use its proof, here `sound`:
 findReachableThen (σₕ := σ) (ShardOf := HAMTMapShard σ) (monitor := {}) sys cfg fun
   | .foundViolation _ v t, sound => …
   | .normal stats, sound => …
-  | .cancelled, _ | .reachedDepthBound .., _ => …
+  | .reachedDepthBound bound stats, sound => …
+  | .cancelled, _ => …
 ```
 
 | Result | Proof | What it says |
@@ -49,7 +50,14 @@ findReachableThen (σₕ := σ) (ShardOf := HAMTMapShard σ) (monitor := {}) sys
 | | `sound.2.1` | `v` is a violation of its last state. |
 | | `sound.2.2 h_view` | No execution with fewer transitions ends in a state with a violation. |
 | `.normal stats` | `sound.violations_eq_nil h_view` | No reachable state has a violation. |
-| `.cancelled`, `.reachedDepthBound _ _` | None | No search returns `.reachedDepthBound` yet. |
+| `.reachedDepthBound bound stats` | `sound.1 h_view` | `sys.checkAtBound` finds no violation in any state that is reachable in at most `bound` transitions. |
+| | `sound.2.1 h_view` | No state reachable in fewer than `bound` transitions has a violation. |
+| | `sound.2.2` | `stats.depth` is `bound`, `stats.queue` is `0`, and `stats` has the properties of [every report](#the-statistics). |
+| `.cancelled` | None | |
+
+A search with a depth bound, such as `(opts := { maxDepth := some 10 })`, returns `.reachedDepthBound` if it has got to this depth without a violation, and `.normal` if nothing was left to explore before. It does not go on from the states at the bound, and checks them with `sys.checkAtBound`, which by default finds all violations.
+
+For this result, `h_view` is a proof of `sys.ViewWithin σₕ R (sys.reachableIn (· ≤ bound))` in `sound.2.1`, and in `sound.1` of the same with `sys.checkAtBound` as another argument. `.of_injectiveOn` proves both. If `h` proves the condition for all reachable states, then `h.mono fun _ h => h.reachable` proves it for those within the bound.
 
 [use-case.md](use-case.md) shows how to turn a search into a theorem.
 
@@ -63,12 +71,14 @@ def monitor (sys : System σ κ ν) : Monitor κ IO (ReportSound σₕ sys) wher
   onProgress stats sound := …
 ```
 
-It says that the search has seen two lists of reachable states, all with different fingerprints: `expanded`, in which it has found no violation, and `pending`. Every initial state and every successor of a state in `expanded` has the fingerprint of a state in one of the lists. About `stats` it says:
+For a search with options `opts`, the type is `Monitor κ IO (ReportSound σₕ sys opts)`.
+
+The proof says that the search has seen two lists of reachable states, all with different fingerprints: `expanded`, in which it has found no violation, and `pending`. Every initial state and every successor of a state in `expanded` has the fingerprint of a state in one of the lists. With a depth bound, all states in the lists are within it. About `stats` it says:
 
 | Field | What is proved |
 | --- | --- |
 | `distinctStates` | It is the number of states in both lists. |
-| `queue` | It is the number of states in `pending`, or smaller if one of these has a violation. |
+| `queue` | It is the number of states in `pending`. It can be smaller if one of these has a violation, or if `depth` is the depth bound, where states leave the queue without being expanded. |
 | `depth` | With `h_view`, every state reachable in fewer than `depth` transitions is related by `R` to a state in `expanded`. |
 | `statesFound`, `actionStats` | Nothing |
 
@@ -85,13 +95,15 @@ The same is proved of the `stats` in a normal result, where nothing is pending. 
 
 `h.mem_map_view_iff` needs the special case `sys.ViewCongruent σₕ`. [ViewCongruent.lean](../LaceTest/ViewCongruent.lean) has an example with symmetric states. If the condition only holds with another `R`, the number of states can depend on the order in which the search finds them, and so on the number of workers.
 
+In a `.reachedDepthBound` result, `pending` has the states at the bound, which the search has checked but not expanded. From what is proved of its `stats`, [DepthBound.lean](../LaceTest/DepthBound.lean) concludes that `stats.distinctStates` is the number of states within the bound, if the fingerprint is the state itself.
+
 ## Termination
 
 A search ends if the reachable states have finitely many fingerprints, [`sys.HasFiniteReachableFingerprints σₕ`](../Lace/Core/Termination.lean). This always holds for the hashes of `StateFingerprint.ofHash` and `StateFingerprint.ofHashNat`, and for any fingerprint if finitely many states are reachable. You can run a search without proving it, and find violations even in a system where it does not hold. These theorems need it:
 
 | Theorem | Monad | What it says |
 | --- | --- | --- |
-| `findReachableThen_eq_finish` | `Option`, where a search that never ends is `none` | With the default monitor, the search calls `finish` with a `.foundViolation` or `.normal` result. |
+| `findReachableThen_eq_finish` | `Option`, where a search that never ends is `none` | With the default monitor, the search calls `finish` with a `.foundViolation` or `.normal` result, or with `.reachedDepthBound` if it has a depth bound. |
 | `breadthFirstSearchSequential.loop_initial_eq_repeat`, `breadthFirstSearchParallel.loop_eq_repeat` | Any | The loop equals its own body nested `L.length + 2` times around any function `g`, where the list `L` has the fingerprints of all reachable states. So its recursion always ends before it gets to `g`. |
 | `findReachableThen_order_irrel` | Any, for use with `IO` | The search has the same value whatever value Lean's logic gives to a loop that never ends. |
 
@@ -99,4 +111,4 @@ The theorems for any monad hold with any `Monitor`. They do not say which result
 
 ## The definitions
 
-Apart from data types such as `System` and `Trace`, the statements use these definitions, about 45 lines in all: [`System.reachable`](../Lace/Core/System.lean), [`Trace.lastState`, `Trace.isValid`, `Trace.length`, `System.reachableIn`](../Lace/Core/Trace.lean), [`System.ViewWithin`, `System.ViewCongruent`](../Lace/Core/Completeness.lean), [`Explored`](../Lace/Core/Explored.lean), [`SearchStats.Sound`, `ReportSound`](../Lace/Core/SearchStats.lean) and [`ResultSound`](../Lace/Core/Result.lean). Those about termination also use `System.HasFiniteReachableFingerprints`, `Result.isConclusive` and `bodyOf`, the body of a loop, from [Core/Termination.lean](../Lace/Core/Termination.lean).
+Apart from data types such as `System` and `Trace`, the statements use these definitions, about 60 lines in all: [`System.reachable`](../Lace/Core/System.lean), [`Trace.lastState`, `Trace.isValid`, `Trace.length`, `System.reachableIn`](../Lace/Core/Trace.lean), [`System.ViewWithin`, `System.ViewCongruent`](../Lace/Core/Completeness.lean), [`Explored`](../Lace/Core/Explored.lean), [`SearchOptions.atBound`](../Lace/Core/Basic.lean), [`SearchStats.Sound`, `ReportSound`](../Lace/Core/SearchStats.lean) and [`ResultSound`](../Lace/Core/Result.lean). Those about termination also use `System.HasFiniteReachableFingerprints`, `Result.isConclusive` and `bodyOf`, the body of a loop, from [Core/Termination.lean](../Lace/Core/Termination.lean).

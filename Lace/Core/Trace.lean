@@ -55,4 +55,12 @@ means that `s` is reachable in fewer than `n` transitions. -/
 def System.reachableIn (sys : System σ κ ν) (P : Nat → Prop) (s : σ) : Prop :=
   ∃ t : Trace σ κ, t.isValid sys ∧ P t.length ∧ t.lastState = s
 
+theorem System.reachableIn.reachable {sys : System σ κ ν} {P : Nat → Prop} {s : σ} :
+    sys.reachableIn P s → sys.reachable s
+  | ⟨_, ht, _, h⟩ => h ▸ ht.reachable
+
+theorem System.reachableIn.step {sys : System σ κ ν} {P : Nat → Prop} {s v : σ} {l : κ} :
+    sys.reachableIn (P <| · + 1) s → (l, v) ∈ (sys.expand s).succs → sys.reachableIn P v
+  | ⟨t, ht, hP, h⟩, hv => have ⟨i, hi⟩ := List.getElem?_of_mem hv ; ⟨.step t i l v, ⟨ht, h ▸ hi⟩, hP, rfl⟩
+
 end Lace

@@ -145,6 +145,12 @@ theorem MapReduceSearchContextLocal.processState_preserves_invs
 
 end
 
+/-- What the workers see of `sys` in a layer: its `expand` is `sys.visit atBound`. This is a spec only. -/
+@[expose] noncomputable def System.layer (sys : System σ κ ν) (atBound : Bool) : System σ κ ν :=
+  { sys with
+    expand := sys.visit atBound
+    checkAtBound_subset := by cases atBound ; exacts [sys.checkAtBound_subset, fun _ _ h => h] }
+
 namespace LawfulMapReduceSearchContextLocal
 
 -- CHECK For now, separate proofs out to reduce the risk of having weird performance
@@ -165,11 +171,12 @@ private theorem processWorkQueue.subproof3 {α : Type u} {l : List α} :
 
 def processWorkQueue
   {sys : System σ κ ν}
+  (atBound : Bool)
   {globalSeen : MapReduceGlobalSeen σₕ Shard numShards}
   (queue : List (MapReduceQueueItem σₕ σ κ))
   {p q : MapReduceQueueItem σₕ σ κ → Prop} (h : ∀ x, q x ↔ p x ∨ x ∈ queue)
-  (lctx : LawfulMapReduceSearchContextLocal (κ := κ) sys globalSeen p) :
-    LawfulMapReduceSearchContextLocal (κ := κ) sys globalSeen q :=
+  (lctx : LawfulMapReduceSearchContextLocal (κ := κ) (sys.layer atBound) globalSeen p) :
+    LawfulMapReduceSearchContextLocal (κ := κ) (sys.layer atBound) globalSeen q :=
   let ⟨v, hl⟩ := lctx
   match queue with
   | [] => ⟨v, by simpa [← processWorkQueue.subproof1 h] using hl⟩
@@ -178,9 +185,9 @@ def processWorkQueue
     then ⟨v, hl.extend (fun x hx => (h x).mpr (.inl hx)) fun hf => by
       simp [MapReduceSearchContextLocal.hasFinished, BaseSearchContext.hasFinished, hf] at h_finished⟩
     else
-      let v' := v.processState globalSeen item.fingerprint (sys.expand item.state)
+      let v' := v.processState globalSeen item.fingerprint (sys.visit atBound item.state)
       -- CHECK Is this proper tail-recursive?
-      processWorkQueue rest
+      processWorkQueue atBound rest
         (by exact processWorkQueue.subproof2 h)
         <| Subtype.mk v' (MapReduceSearchContextLocal.processState_preserves_invs item hl)
 
@@ -189,14 +196,15 @@ def processWorkQueue
 def bfsBigStep
   [Monad m]
   (sys : System σ κ ν)
+  (atBound : Bool)
   (globalSeen : MapReduceGlobalSeen σₕ Shard numShards)
   (completedDepth : Nat)
   (queue : List (MapReduceQueueItem σₕ σ κ)) :
-  m (LawfulMapReduceSearchContextLocal (κ := κ) sys globalSeen (· ∈ queue)) :=
-  let lctx : LawfulMapReduceSearchContextLocal sys globalSeen (fun _ => False) :=
+  m (LawfulMapReduceSearchContextLocal (κ := κ) (sys.layer atBound) globalSeen (· ∈ queue)) :=
+  let lctx : LawfulMapReduceSearchContextLocal (sys.layer atBound) globalSeen (fun _ => False) :=
     ⟨MapReduceSearchContextLocal.initial completedDepth,
-      MapReduceSearchContextLocal.initial_invs sys globalSeen completedDepth⟩
-  let res := lctx.processWorkQueue queue (by exact processWorkQueue.subproof3)
+      MapReduceSearchContextLocal.initial_invs (sys.layer atBound) globalSeen completedDepth⟩
+  let res := lctx.processWorkQueue atBound queue (by exact processWorkQueue.subproof3)
   pure res
 
 end LawfulMapReduceSearchContextLocal

@@ -165,7 +165,7 @@ The result is one of these:
   `sound` also proves that no shorter trace leads to one.
 - `.cancelled`: the monitor stopped the search. This says nothing about the model, so the user must
   not see it as the absence of problems.
-- `.reachedDepthBound`: no search returns this yet. -/
+- `.reachedDepthBound`: only a search with a `maxDepth` in its `opts` returns this. -/
 
 /-- The answer for a model, with its proof. -/
 inductive Verdict (m : Model σ) where
