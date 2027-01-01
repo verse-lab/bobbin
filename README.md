@@ -7,7 +7,7 @@ Each result comes with a proof:
 - A violation is reported with a trace from an initial state to a state that has it. No shorter trace leads to a violation, provided that the fingerprint satisfies a certain condition.
 - If the search explores everything without finding one, no reachable state has a violation, under the same condition.
 
-Injectivity on reachable states suffices to meet this condition. [docs/trusted.md](docs/trusted.md) gives the full condition and says exactly what is proved and what you still have to trust.
+Injectivity on reachable states suffices to meet this condition. [docs/specifying-the-search.md](docs/specifying-the-search.md) gives the full condition and says exactly what is proved, and [docs/trusted.md](docs/trusted.md) says what you still have to trust.
 
 ## A Quick Look
 

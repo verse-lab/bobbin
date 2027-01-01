@@ -1,6 +1,7 @@
 module
 
 public import Lace.Core.Basic
+public import Lace.Util.TableStats
 
 public section
 
@@ -21,6 +22,9 @@ class Monitor (κ : Type) (m : Type → Type) [Monad m] (Sound : SearchStats κ 
   onProgress : (stats : SearchStats κ) → Sound stats → m Unit := fun _ _ => pure ()
   /-- Called when a violation ends the search, before the search returns. -/
   onViolation : m Unit := pure ()
+  /-- Called *once*, after the search and before `finish`. The function goes through the seen set
+  and returns the statistics of its hash tables, one for each shard. -/
+  onFinished : (Unit → List TableStats) → m Unit := fun _ => pure ()
   /-- Polled by the search, which finishes as cancelled once this gives `true`, unless it has just
   finished by itself. -/
   shouldStop : m Bool := pure false

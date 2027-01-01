@@ -74,25 +74,31 @@ If the fingerprints are hashes, this makes the search miss states. It happens if
 
 ## How to find out
 
-**Count the collisions.** [LaceTest/HashCollisions.lean](../LaceTest/HashCollisions.lean) has a function for it. Here `sys` has two counters below 100, packed into a `Nat` with 16 bits for each:
+**Let the search count the collisions.** When it is over, it can tell its monitor how the states are spread over the maps. This monitor prints it:
 
 ```lean
-import LaceTest.HashCollisions
-open HashCollisions
-
-#eval collisions (someStates sys 10000)
--- { states := 10000, hashes := 10000, fullestShard := 1300, hashMap := 5.492800, hamt := 626.500000 }
+@[instance_reducible]
+def monitor {Sound} : Monitor Unit IO Sound where
+  onFinished tables := (tables ()).forM fun table => IO.println (repr table)
 ```
 
-With the same `Nat` in a structure, the last two numbers are 1.3 and 1.4.
+Put the type of your labels in the place of `Unit`, and pass `(monitor := monitor)` to the search. For two counters below 100, packed into a `Nat` with 16 bits for each, the sequential search prints this:
+
+```
+{ keys := 10000, comparisons := 402856, longest := 100 }
+```
 
 | Field | What it says | Good |
 | --- | --- | --- |
-| `hashes` | How many different hashes the states have | The same as `states`. Otherwise a search with hashes misses states. |
-| `fullestShard` | How many states are in the fullest of 8 shards | About an eighth of `states` |
-| `hashMap`, `hamt` | How many states a lookup compares on average, in a `Std.HashMap` and in a `HAMTMapShard` | Below 2, also for more states |
+| `keys` | How many states are in the map | About the same for all shards |
+| `comparisons` | How many states are compared if each state is looked up once | Less than twice `keys`, also for more states |
+| `longest` | How many states are in the fullest place of the map | About 10 or less, also for a million states |
 
-For another number of workers, add `{ numSubTasks := n }` as the last argument. With one worker, `hashMap` describes the sequential search: in the example, it is 40. Do not begin with many more states: if they collide, this function is slow too.
+So here a lookup compares 40 states on average. With the same `Nat` in a structure, it is 1.3.
+
+A parallel search prints one line for each shard. It prints nothing if the shards are `TreeMapShard`s, which do not use the hash. If they are `Std.HashMap`s, the last two numbers also get higher with a good hash, because choosing the shard and finding a state then depend on some of the same bits. With 8 workers, a lookup compared 2.0 states for a million states, and 2.9 for four million.
+
+If the fingerprints are hashes, this does not show states with the same hash, because the search takes them for one. The last comparison below does. [LaceTest/HashCollisions.lean](../LaceTest/HashCollisions.lean) has examples of both.
 
 **Or compare two searches:**
 

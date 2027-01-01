@@ -2,6 +2,7 @@ module
 
 public import Lace.Util.HAMTShard
 public import Lace.Util.ShardedSetUInt
+public import Lace.Util.TableStats
 public import VerifiedHAMT.Map
 
 @[expose] public section
@@ -19,6 +20,10 @@ class MapShard (α : Type u) (β : outParam (Type v)) (S : Type w) [BEq α] [Has
     extends KeyShard α S where
   insert : S → α → β → S
   get? : S → α → Option β
+
+  /-- How the keys are spread over the places, if the map is a hash table. -/
+  tableStats : S → Option TableStats := fun _ => none
+
   mem_iff_isSome_get? {s : S} {k : α} : k ∈ s ↔ (get? s k).isSome
   get?_empty {k : α} : get? empty k = none
   get?_insert {s : S} {k q : α} {v : β} : get? (insert s k v) q = if k == q then some v else get? s q
@@ -73,6 +78,7 @@ instance [BEq α] [Hashable α] [LawfulBEq α] [LawfulHashable α] : MapShard α
   empty := HashMap.emptyWithCapacity 8
   insert s k v := s.insert k v
   get? s k := s[k]?
+  tableStats m := some (.ofHashMap m)
   contains := HashMap.contains
   size := HashMap.size
   toList := HashMap.keys
@@ -121,6 +127,16 @@ variable {α : Type u} {β : Type v} [BEq α] [Hashable α]
 @[noinline] def contains (s : HAMTMapShard α β) (k : α) : Bool :=
   @VerifiedHAMT.Map.contains α β _ (HAMTShard.hashable α) s k
 
+/-- `s` with the places in a node of a HAMT added. -/
+def addNode (s : TableStats) : Lean.PersistentHashMap.Node α β → TableStats
+  | .collision keys .. => s.add keys.size
+  | .entries slots => slots.attach.foldl (init := s) fun
+    | s, ⟨.ref node, h⟩ => have := Array.sizeOf_lt_of_mem h ; addNode s node
+    | s, ⟨.entry .., _⟩ => s.add 1
+    | s, ⟨.null, _⟩ => s
+termination_by node => sizeOf node
+decreasing_by simp at this ⊢ ; omega
+
 variable [LawfulBEq α]
 
 -- Pass the HAMT's `Hashable` instance explicitly to each operation.
@@ -128,6 +144,7 @@ instance : MapShard α β (HAMTMapShard α β) where
   empty := @VerifiedHAMT.Map.empty α β _ (HAMTShard.hashable α)
   insert s k v := @VerifiedHAMT.Map.insert α β _ (HAMTShard.hashable α) _ s k v
   get? s k := @VerifiedHAMT.Map.find? α β _ (HAMTShard.hashable α) s k
+  tableStats m := letI := HAMTShard.hashable α ; some (addNode {} m.toRaw.root)
   contains := contains
   size s := @VerifiedHAMT.SizedRaw.size α β _ (HAMTShard.hashable α)
     (@VerifiedHAMT.Map.toSizedRaw α β _ (HAMTShard.hashable α) s)

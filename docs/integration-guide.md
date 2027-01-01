@@ -60,5 +60,6 @@ If `σ` is `Nat` itself, then `σₕ := Nat` selects the hash. Add `(fp := .mk)`
 
 - [performance-hints.md](performance-hints.md) says how to make a search faster. The first hint matters most: compile the search.
 - [about-fingerprint.md](about-fingerprint.md) says when states collide, which makes a search slow or lets it miss states.
-- [trusted.md](trusted.md) says exactly what Lace proves and what you have to trust.
+- [specifying-the-search.md](specifying-the-search.md) says exactly what Lace proves and where you get the proofs.
+- [trusted.md](trusted.md) says what you have to trust.
 - [use-case.md](use-case.md) shows how to get a theorem from a search instead of a report.

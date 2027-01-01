@@ -16,7 +16,7 @@ Lace is a Lean 4 library for verified BFS. Start with the [README](README.md).
 
 ## What to preserve
 
-- **The proofs.** No `sorry` and no new axioms. `LaceTest/Axioms.lean` and `LaceTest/TrustAudit.lean` pin the axioms and the runtime overrides. If one of them fails, look for the cause instead of updating the expected output. A change to what is proved or trusted also updates `docs/trusted.md`.
+- **The proofs.** No `sorry` and no new axioms. `LaceTest/Axioms.lean` and `LaceTest/TrustAudit.lean` pin the axioms and the runtime overrides. If one of them fails, look for the cause instead of updating the expected output. A change to what is proved or trusted also updates `docs/specifying-the-search.md` and `docs/trusted.md`.
 - **Few dependencies.** Lace uses Lean's own libraries, Batteries, and VerifiedHAMT. Ask before adding another.
 - **Speed.** Lace does not have to be the fastest, but a change should not make it slower. After touching that code, measure before and after, both sequentially and with several workers.
 
