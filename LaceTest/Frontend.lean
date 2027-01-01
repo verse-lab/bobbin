@@ -202,7 +202,7 @@ once more at the end. An answer with statistics can keep the last values in an `
 
 The sequential search polls `shouldStop` at most once a minute. The parallel search polls it between
 layers, at most once a second. If a request to stop arrives in the same step as a violation, the
-result is `.cancelled`, although the search has called `onViolation`. -/
+result is still `.foundViolation`. -/
 
 /-- Shows the progress on stderr, and stops the search once `token` is set. -/
 @[instance_reducible]

@@ -71,6 +71,11 @@ def stop : Monitor Unit Option where
       throw (IO.userError s!"{repr cfg}: the last report has the depth {depth}, not 2")
     unless (search stop (Exact.counter 5) cfg).any (·.val matches .cancelled) do
       throw (IO.userError s!"{repr cfg}: the monitor did not stop the search")
+    -- The first step can also end the search by itself. Then the request to stop changes nothing.
+    unless (search stop { Exact.counter 5 with initStates := [⟨7⟩] } cfg).any (·.val matches .foundViolation ..) do
+      throw (IO.userError s!"{repr cfg}: the monitor hid a violation")
+    unless (search stop { Exact.counter 5 with initStates := [] } cfg).any (·.val matches .normal _) do
+      throw (IO.userError s!"{repr cfg}: the monitor hid a normal end")
 
 -- Where `IO` can run, the default clock is that of `IO`. With another one, a search in a monad that
 -- can only lift `IO` would never poll `shouldStop`.

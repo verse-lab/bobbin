@@ -282,12 +282,13 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
     · have := (hitems item hi).2 ; omega
     · have := (hmono _ _ (hctx.tovisit_rep item hi)).2 ; have := hctx.tovisit_dep item hi ; omega
 
-/-- `mctx` marked as cancelled, which finishes it. -/
+/-- `mctx` marked as cancelled, unless it has finished already. -/
 def LawfulMapReduceSearchContextMain.setCancelled
   {sys : System σ κ ν}
   (mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := numShards) sys) :
   { mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := numShards) sys //
     mctx.val.base.finished.isSome } :=
+  if h : mctx.val.base.finished.isSome then ⟨mctx, h⟩ else
   ⟨⟨{ mctx.val with base := { mctx.val.base with finished := some .cancelled } },
     mctx.property.imp fun _ h => h.imp fun _ h => h.setCancelled⟩,
     rfl⟩

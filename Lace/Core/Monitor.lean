@@ -19,7 +19,8 @@ class Monitor (κ : Type) (m : Type → Type) [Monad m] where
     fun _ _ _ _ _ => pure ()
   /-- Called when a violation ends the search, before the search returns. -/
   onViolation : m Unit := pure ()
-  /-- Polled by the search, which finishes as cancelled once this gives `true`. -/
+  /-- Polled by the search, which finishes as cancelled once this gives `true`, unless it has just
+  finished by itself. -/
   shouldStop : m Bool := pure false
   /-- The time in milliseconds, by which the search spaces out its polls of `shouldStop`. By default
   it is the clock of `IO`, or always `0` if `m` cannot run `IO`: then the search never polls. -/

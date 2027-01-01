@@ -201,11 +201,12 @@ theorem SequentialSearchContext.bfsStep_preserves_invs
 
 end Invariants
 
-/-- `sctx` marked as cancelled, which finishes it. -/
+/-- `sctx` marked as cancelled, unless it has finished already. -/
 def LawfulSequentialSearchContext.setCancelled
   {sys : System σ κ ν}
   (sctx : LawfulSequentialSearchContext (fp := fp) sys) :
   { sctx : LawfulSequentialSearchContext (fp := fp) sys // sctx.val.base.finished.isSome } :=
+  if h : sctx.val.base.finished.isSome then ⟨sctx, h⟩ else
   let ⟨⟨ctx, stats, log, sq⟩, h_sctx⟩ := sctx
   ⟨⟨⟨{ ctx with finished := some .cancelled }, stats, log, sq⟩,
     h_sctx.imp fun _ h => h.imp fun _ h => h.setCancelled sys⟩,

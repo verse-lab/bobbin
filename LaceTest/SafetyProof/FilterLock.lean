@@ -92,7 +92,8 @@ example (cfg : ParallelConfig)
     (ctx : LawfulMapReduceSearchContextMain (T := LabelHashMap (Fin 5))
       (Shard := HAMTMapShard (State 5) (LogEntry (State 5))) (numShards := cfg.numShards) (lock 5)) :
     (breadthFirstSearchParallel.loop (m := Option) (monitor := {}) (lock 5) cfg
-      ctx.setCancelled.val 0).isSome = true := by
+      ⟨{ ctx.val with base := { ctx.val.base with finished := some .cancelled } },
+        ctx.property.imp fun _ h => h.imp fun _ h => h.setCancelled⟩ 0).isSome = true := by
   fail_if_success rfl
   rw [breadthFirstSearchParallel.loop.eq_def]
   rfl
