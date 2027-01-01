@@ -11,9 +11,10 @@ namespace Lace
 
 /-! ## Termination
 
-A search ends if the reachable states have finitely many fingerprints
-(`sys.HasFiniteReachableFingerprints σₕ`). This holds for hashes on any system and for any
-fingerprint if the system has finitely many reachable states.
+A search ends if the states that it can see have finitely many fingerprints
+(`sys.HasFiniteReachableFingerprints σₕ opts`). This holds for hashes on any system, for any
+fingerprint if the system has finitely many reachable states, and always if the search has a depth
+bound (`System.HasFiniteReachableFingerprints.of_maxDepth`).
 
 - `breadthFirstSearchSequential.loop_initial_eq_repeat` and `breadthFirstSearchParallel.loop_eq_repeat` bound
   the recursion of the two search loops, in any monad.
@@ -24,24 +25,24 @@ fingerprint if the system has finitely many reachable states.
 variable {σ κ σₕ ν α : Type} {m : Type → Type} [Monad m] [MonadTaskSpawn m]
   {T : Type → Type} [LabelTable κ T] (sys : System σ κ ν)
 
-theorem StateFingerprint.ofHash_finite [Hashable σ] :
-    sys.HasFiniteReachableFingerprints UInt64 (fp := StateFingerprint.ofHash σ) :=
+theorem StateFingerprint.ofHash_finite [Hashable σ] {opts : SearchOptions} :
+    sys.HasFiniteReachableFingerprints UInt64 (fp := StateFingerprint.ofHash σ) opts :=
   ⟨(List.range (2 ^ 64)).map UInt64.ofNat, fun s _ =>
     List.mem_map.mpr ⟨(hash s).toNat, List.mem_range.mpr (hash s).toNat_lt, by simp ; rfl⟩⟩
 
-theorem StateFingerprint.ofHashNat_finite [Hashable σ] :
-    sys.HasFiniteReachableFingerprints Nat (fp := StateFingerprint.ofHashNat σ) :=
+theorem StateFingerprint.ofHashNat_finite [Hashable σ] {opts : SearchOptions} :
+    sys.HasFiniteReachableFingerprints Nat (fp := StateFingerprint.ofHashNat σ) opts :=
   ⟨List.range (2 ^ 64), fun _ _ => List.mem_range.mpr (UInt64.toNat_lt _)⟩
 
 variable [fp : StateFingerprint σ σₕ] {ShardOf : Type → Type} [Membership σₕ (ShardOf (LogEntry σₕ))]
   [MapShard σₕ (LogEntry σₕ) (ShardOf (LogEntry σₕ))] (parallelCfg : Option ParallelConfig)
-  (h_finite : sys.HasFiniteReachableFingerprints σₕ)
+  {opts : SearchOptions} (h_finite : sys.HasFiniteReachableFingerprints σₕ opts)
 include h_finite
 
 /-- In `Option`, the search with the default monitor always gets to `finish`, with a violation or with
 nothing left to explore, within the bound of `opts` if there is one. -/
 theorem findReachableThen_eq_finish
-    (finish : (result : Result σ κ σₕ ν) → ResultSound sys result → Option α) (opts : SearchOptions) :
+    (finish : (result : Result σ κ σₕ ν) → ResultSound sys result → Option α) :
     ∃ result sound, result.isConclusive opts ∧
       findReachableThen (ShardOf := ShardOf) (monitor := {}) sys parallelCfg finish opts = finish result sound := by
   have h_keeping {β : Type} {keep : β} {act : Option α} :
@@ -62,7 +63,7 @@ theorem findReachableThen_order_irrel
     (o₁ o₂ : ∀ α, Lean.Order.CCPO (m α))
     (h₁ : @Lean.Order.MonoBind m _ fun α => (o₁ α).toPartialOrder)
     (h₂ : @Lean.Order.MonoBind m _ fun α => (o₂ α).toPartialOrder)
-    (opts : SearchOptions) [monitor : Monitor κ m (ReportSound σₕ sys opts)] :
+    [monitor : Monitor κ m (ReportSound σₕ sys opts)] :
     @findReachableThen _ _ _ _ _ m _ _ o₁ h₁ _ _ sys fp ShardOf _ _ parallelCfg finish opts monitor =
       @findReachableThen _ _ _ _ _ m _ _ o₂ h₂ _ _ sys fp ShardOf _ _ parallelCfg finish opts monitor := by
   unfold findReachableThen

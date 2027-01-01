@@ -17,30 +17,44 @@ namespace Termination
 section Decide
 
 variable {σ κ σₕ ν : Type} {T : Type → Type} [LabelTable κ T] [fp : StateFingerprint σ σₕ]
-  (sys : System σ κ ν) (cfg : Option ParallelConfig)
-  (h_finite : sys.HasFiniteReachableFingerprints σₕ)
+  (sys : System σ κ ν) (cfg : Option ParallelConfig) {opts : SearchOptions}
+  (h_finite : sys.HasFiniteReachableFingerprints σₕ opts)
 
-def search : Option { result : Result σ κ σₕ ν // ResultSound sys result } :=
-  findReachableThen (ShardOf := HAMTMapShard σₕ) (monitor := {}) (opts := {}) sys cfg
+def search (opts : SearchOptions) : Option { result : Result σ κ σₕ ν // ResultSound sys result } :=
+  findReachableThen (ShardOf := HAMTMapShard σₕ) (monitor := {}) (opts := opts) sys cfg
     fun result sound => some ⟨result, sound⟩
 
 include h_finite in
-theorem search_ends : ∃ r, search (fp := fp) sys cfg = some r ∧ r.val.isConclusive :=
-  let ⟨_, _, h, h_eq⟩ := findReachableThen_eq_finish sys cfg h_finite _ (opts := {})
+theorem search_ends : ∃ r, search (fp := fp) sys cfg opts = some r ∧ r.val.isConclusive opts :=
+  let ⟨_, _, h, h_eq⟩ := findReachableThen_eq_finish sys cfg h_finite _
   ⟨_, h_eq, h⟩
 
-def run : { result : Result σ κ σₕ ν // ResultSound sys result ∧ result.isConclusive } :=
-  match h : search (fp := fp) sys cfg with
+def run : { result : Result σ κ σₕ ν // ResultSound sys result ∧ result.isConclusive opts } :=
+  match h : search (fp := fp) sys cfg opts with
   | some r => ⟨r.val, r.property, by
       obtain ⟨_, h', h_concl⟩ := search_ends sys cfg h_finite ; cases h.symm.trans h' ; exact h_concl⟩
   | none => absurd h (by obtain ⟨_, h', _⟩ := search_ends sys cfg h_finite ; simp [h'])
 
-def decideSafe (h_inj : Lace.Function.InjectiveOn fp.view sys.reachable) :
+def decideSafe (h_finite : sys.HasFiniteReachableFingerprints σₕ)
+    (h_inj : Lace.Function.InjectiveOn fp.view sys.reachable) :
     Decidable (∀ s, sys.reachable s → (sys.expand s).violations = []) :=
   match run sys cfg h_finite with
   | ⟨.normal _, sound, _⟩ => .isTrue (sound.violations_eq_nil (.of_injectiveOn h_inj))
   | ⟨.foundViolation _ _ _, sound, _⟩ => .isFalse fun h =>
       List.not_mem_nil (h _ sound.1.reachable ▸ sound.2.1)
+
+/-- With a depth bound, the search ends for any system, so this needs no condition on the number of states. -/
+def decideSafeBelow (n : Nat) (h_inj : Lace.Function.InjectiveOn fp.view sys.reachable) :
+    Decidable (∀ s, sys.reachableIn (· < n) s → (sys.expand s).violations = []) :=
+  match run sys cfg (opts := { maxDepth := some n }) (.of_maxDepth rfl) with
+  | ⟨.normal _, sound, _⟩ => .isTrue fun s hs => sound.violations_eq_nil (.of_injectiveOn h_inj) s hs.reachable
+  | ⟨.reachedDepthBound _ _, sound, h⟩ => .isTrue (by
+      obtain rfl : n = _ := by simpa [Result.isConclusive] using h
+      exact sound.2.1 (.of_injectiveOn fun _ hs _ ht => h_inj hs.reachable ht.reachable))
+  | ⟨.foundViolation _ _ t, sound, _⟩ =>
+      if h : t.length < n then .isFalse fun h' => List.not_mem_nil (h' _ ⟨t, sound.1, h, rfl⟩ ▸ sound.2.1)
+      else .isTrue fun s ⟨t', ht', hlt, hs⟩ => Classical.byContradiction fun hv =>
+        h (Nat.lt_of_le_of_lt (sound.2.2 (.of_injectiveOn h_inj) t' ht' (hs ▸ hv)) hlt)
 
 end Decide
 
@@ -62,6 +76,14 @@ theorem counter_finite (n : Nat) :
         fun _ _ _ _ h => h
       unless decided.decide == safe do
         throw (IO.userError s!"{repr cfg}: wrong answer for the counter modulo {n + 1}")
+
+-- Modulo `0`, the counter never returns to a state, so infinitely many states are reachable.
+#eval show IO Unit from do
+  for cfg in configs do
+    for (modulus, n, safe) in [(0, 0, true), (0, 4, true), (0, 7, true), (0, 8, false), (0, 20, false), (5, 20, true)] do
+      let decided := decideSafeBelow (fp := Exact.fingerprint) (Exact.counter modulus) cfg n fun _ _ _ _ h => h
+      unless decided.decide == safe do
+        throw (IO.userError s!"{repr cfg}: wrong answer for the counter modulo {modulus} below depth {n}")
 
 /-! ### `IO`: what an order makes of a run that never ends does not matter
 

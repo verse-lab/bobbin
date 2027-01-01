@@ -11,7 +11,7 @@ namespace Lace
 /-! ## Termination of the sequential search
 
 The main theorem is `breadthFirstSearchSequential.loop_initial_eq_repeat`. It bounds the recursion of the
-loop, in any monad, if the reachable states have finitely many fingerprints.
+loop, in any monad, if the states that the search can see have finitely many fingerprints.
 
 Under the same condition, `breadthFirstSearchSequential_eq_some` says that the search with the default monitor
 returns a result in `Option`, and `breadthFirstSearchSequential_order_irrel` that the search has the same value
@@ -45,20 +45,20 @@ theorem SequentialSearchContext.bfsStep_progress {sctx : SequentialSearchContext
 
 private theorem SequentialSearchContext.log_size_le {sctx : SequentialSearchContext σ κ σₕ ν T}
     (h : ∃ rep dep, sctx.Invariants sys opts none rep dep)
-    {L : List σₕ} (hL : ∀ s, sys.reachable s → fp.view s ∈ L) : sctx.log.size ≤ L.length := by
+    {L : List σₕ} (hL : ∀ s, sys.inSearchScope opts s → fp.view s ∈ L) : sctx.log.size ≤ L.length := by
   obtain ⟨_, _, hinv⟩ := h
   rw [← Std.HashMap.length_keys]
-  exact hinv.log_invs.length_le Std.HashMap.nodup_keys
+  exact hinv.log_invs.length_le (fun bound hb => (hinv.dep_le_bound bound hb).2) Std.HashMap.nodup_keys
     (fun _ hx => Std.HashMap.mem_iff_isSome_getElem?.mp (Std.HashMap.mem_keys.mp hx)) hL
 
-/-- Bounds the steps that the search can still take, if `L` covers the fingerprints of the reachable states. -/
+/-- Bounds the steps that the search can still take, if `L` covers the fingerprints of the states in scope. -/
 private noncomputable def LawfulSequentialSearchContext.rank (L : List σₕ)
     (sctx : LawfulSequentialSearchContext (T := T) (fp := fp) sys opts) : Nat :=
   if sctx.val.base.finished.isSome then 0
   else sctx.val.queue.size + (L.length - sctx.val.log.size) + 1
 
 private theorem LawfulSequentialSearchContext.rank_lt {L : List σₕ}
-    (hL : ∀ s, sys.reachable s → fp.view s ∈ L)
+    (hL : ∀ s, sys.inSearchScope opts s → fp.view s ∈ L)
     {next sctx : LawfulSequentialSearchContext (T := T) (fp := fp) sys opts}
     (h : sctx.val.base.finished = none ∧ next.val = sctx.val.bfsStep sys opts) : next.rank L < sctx.rank L := by
   obtain ⟨h_nf, h_next⟩ := h
@@ -69,7 +69,7 @@ private theorem LawfulSequentialSearchContext.rank_lt {L : List σₕ}
 
 /-- The search cannot go on step after step for ever if there are finitely many fingerprints to see. -/
 theorem LawfulSequentialSearchContext.wellFounded
-    (h_finite : sys.HasFiniteReachableFingerprints σₕ) :
+    (h_finite : sys.HasFiniteReachableFingerprints σₕ opts) :
     WellFounded fun next sctx : LawfulSequentialSearchContext (T := T) (fp := fp) sys opts =>
       sctx.val.base.finished = none ∧ next.val = sctx.val.bfsStep sys opts :=
   h_finite.elim fun L hL => Subrelation.wf (rank_lt hL) (measure (rank L)).wf
@@ -86,7 +86,7 @@ variable (sys opts updateTimeInterval) in
 noncomputable def breadthFirstSearchSequential.loop.body :=
   bodyOf (loop (T := T) (fp := fp) (m := m) sys opts updateTimeInterval) (by delta loop ; rfl)
 
-variable {L : List σₕ} (hL : ∀ s, sys.reachable s → fp.view s ∈ L)
+variable {L : List σₕ} (hL : ∀ s, sys.inSearchScope opts s → fp.view s ∈ L)
 include hL
 
 /-- From `sctx`, the loop is its body nested `queue.size + (L.length - log.size) + 2` times around any
@@ -126,7 +126,7 @@ end Recursion
 
 /-! ### The result in `Option` -/
 
-variable (h_finite : sys.HasFiniteReachableFingerprints σₕ) {updateTimeInterval : Nat}
+variable (h_finite : sys.HasFiniteReachableFingerprints σₕ opts) {updateTimeInterval : Nat}
 include h_finite
 
 theorem breadthFirstSearchSequential.loop_eq_some

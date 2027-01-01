@@ -13,7 +13,7 @@ namespace Lace
 /-! ## Termination of the parallel search
 
 The main theorem is `breadthFirstSearchParallel.loop_eq_repeat`. It bounds the recursion of the loop, in any
-monad, if the reachable states have finitely many fingerprints.
+monad, if the states that the search can see have finitely many fingerprints.
 
 Under the same condition, `breadthFirstSearchParallel_eq_some` says that the search with the default monitor
 returns a result in `Option`, and `breadthFirstSearchParallel_order_irrel` that the search has the same value
@@ -25,19 +25,19 @@ variable {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ �
 
 /-! ### Progress in one round -/
 
-/-- Bounds the rounds that the search can still take, if `L` covers the fingerprints of the reachable
-states. -/
+/-- Bounds the rounds that the search can still take, if `L` covers the fingerprints of the states in
+scope. -/
 private noncomputable def LawfulMapReduceSearchContextMain.rank {numShards : PosUSize} (L : List σₕ)
     (mctx : LawfulMapReduceSearchContextMain (T := T) (Shard := Shard) (numShards := numShards) sys opts) : Nat :=
   if mctx.val.tovisitLen = 0 then 0 else L.length + 1 - mctx.val.globalSeen.size
 
 private theorem LawfulMapReduceSearchContextMain.rank_lt {numShards : PosUSize} {L : List σₕ}
-    (hL : ∀ s, sys.reachable s → fp.view s ∈ L)
+    (hL : ∀ s, sys.inSearchScope opts s → fp.view s ∈ L)
     {next mctx : LawfulMapReduceSearchContextMain (T := T) (Shard := Shard) (numShards := numShards) sys opts}
     (h : mctx.val.tovisit ≠ [] ∧ next.val.tovisitLen = next.val.globalSeen.size - mctx.val.globalSeen.size) :
     next.rank L < mctx.rank L := by
   obtain ⟨_, _, hinv⟩ := mctx.property
-  have h_le := hinv.log_invs.length_le ShardedUSize.nodup_toList
+  have h_le := hinv.log_invs.length_le (fun bound hb => (hinv.dep_le_bound bound hb).2) ShardedUSize.nodup_toList
     (fun _ hx => ShardedMapUSize.mem_iff_isSome_get?.mp (ShardedUSize.mem_toList.mp hx)) hL
   have := hinv.tovisit_len
   have := List.length_pos_iff.mpr h.1
@@ -47,7 +47,7 @@ private theorem LawfulMapReduceSearchContextMain.rank_lt {numShards : PosUSize} 
 /-- The search cannot go on round after round for ever if there are finitely many fingerprints to
 see: a round starts with a frontier, and leaves one of the states it has added to the seen set. -/
 theorem LawfulMapReduceSearchContextMain.wellFounded {numShards : PosUSize}
-    (h_finite : sys.HasFiniteReachableFingerprints σₕ) :
+    (h_finite : sys.HasFiniteReachableFingerprints σₕ opts) :
     WellFounded fun next mctx : LawfulMapReduceSearchContextMain (T := T) (Shard := Shard) (numShards := numShards) sys opts =>
       mctx.val.tovisit ≠ [] ∧ next.val.tovisitLen = next.val.globalSeen.size - mctx.val.globalSeen.size :=
   h_finite.elim fun L hL => Subrelation.wf (rank_lt hL) (measure (rank L)).wf
@@ -66,7 +66,7 @@ noncomputable def breadthFirstSearchParallel.loop.body :=
 
 /-- The loop is its body nested `L.length + 2` times around any function `g`: the recursion ends before it
 gets to `g`. One layer is one round of the search. -/
-theorem breadthFirstSearchParallel.loop_eq_repeat {L : List σₕ} (hL : ∀ s, sys.reachable s → fp.view s ∈ L)
+theorem breadthFirstSearchParallel.loop_eq_repeat {L : List σₕ} (hL : ∀ s, sys.inSearchScope opts s → fp.view s ∈ L)
     (g) (mctx : LawfulMapReduceSearchContextMain (T := T) (Shard := Shard) (numShards := cfg.numShards) sys opts)
     (t : Nat) :
     loop (m := m) sys opts cfg mctx t = Nat.repeat (loop.body sys opts cfg) (L.length + 2) g mctx t := by
@@ -94,7 +94,7 @@ end Recursion
 
 /-! ### The result in `Option` -/
 
-variable (h_finite : sys.HasFiniteReachableFingerprints σₕ) {cfg : ParallelConfig}
+variable (h_finite : sys.HasFiniteReachableFingerprints σₕ opts) {cfg : ParallelConfig}
 include h_finite
 
 theorem breadthFirstSearchParallel.loop_eq_some

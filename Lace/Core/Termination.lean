@@ -50,22 +50,53 @@ theorem isConclusive_of_foundViolation {σₕ ν : Type} {finished : Option (Ter
     (h : finished = none ∨ ∃ x v, finished = some (.foundViolation x v)) : finished.all (·.isConclusive opts) := by
   rcases h with rfl | ⟨_, _, rfl⟩ <;> rfl
 
-/-- The fingerprints of all reachable states are covered by a single finite list. -/
-def System.HasFiniteReachableFingerprints {σ κ ν : Type} (σₕ : Type) [fp : StateFingerprint σ σₕ]
-    (sys : System σ κ ν) : Prop :=
-  ∃ L : List σₕ, ∀ s, sys.reachable s → fp.view s ∈ L
+/-- The states that a search with the options `opts` can see: the reachable ones, or with a depth bound
+those within it. -/
+def System.inSearchScope {σ κ ν : Type} (sys : System σ κ ν) (opts : SearchOptions) (s : σ) : Prop :=
+  match opts.maxDepth with
+  | none => sys.reachable s
+  | some bound => sys.reachableIn (· ≤ bound) s
 
-/-- A list of distinct fingerprints in the log is bounded by any list covering the reachable states. -/
+/-- The fingerprints of all states that a search with the options `opts` can see are covered by a single
+finite list. With a depth bound, this always holds (`of_maxDepth`). -/
+def System.HasFiniteReachableFingerprints {σ κ ν : Type} (σₕ : Type) [fp : StateFingerprint σ σₕ]
+    (sys : System σ κ ν) (opts : SearchOptions := {}) : Prop :=
+  ∃ L : List σₕ, ∀ s, sys.inSearchScope opts s → fp.view s ∈ L
+
+/-- Finitely many states are reachable in at most `n` transitions. -/
+theorem System.exists_list_reachableIn {σ κ ν : Type} (sys : System σ κ ν) (n : Nat) :
+    ∃ L : List σ, ∀ s, sys.reachableIn (· ≤ n) s → s ∈ L := by
+  induction n with
+  | zero => exact ⟨sys.initStates, fun | _, ⟨.init .., ht, _, rfl⟩ => List.mem_of_getElem? ht⟩
+  | succ n ih =>
+    obtain ⟨L, hL⟩ := ih
+    refine ⟨sys.initStates ++ L.flatMap fun s => (sys.expand s).succs.map (·.2), ?_⟩
+    rintro _ ⟨_ | ⟨pre, i, l, v⟩, ht, hlen, rfl⟩
+    · exact List.mem_append_left _ (List.mem_of_getElem? ht)
+    · exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, hL _ ⟨pre, ht.1, Nat.le_of_succ_le_succ hlen, rfl⟩,
+        List.mem_map_of_mem (List.mem_of_getElem? ht.2)⟩)
+
+/-- With a depth bound, the condition holds for any system and any fingerprint. -/
+theorem System.HasFiniteReachableFingerprints.of_maxDepth {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ]
+    {sys : System σ κ ν} {opts : SearchOptions} {bound : Nat} (h : opts.maxDepth = some bound) :
+    sys.HasFiniteReachableFingerprints σₕ opts := by
+  obtain ⟨L, hL⟩ := sys.exists_list_reachableIn bound
+  exact ⟨L.map fp.view, fun s hs => List.mem_map_of_mem (hL s (by simpa [inSearchScope, h] using hs))⟩
+
+/-- A list of distinct fingerprints in the log is bounded by any list covering the states in scope. -/
 theorem LogInvariants.length_le {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
-    {look : LogLookup σₕ} {rep dep} (h : LogInvariants sys look rep dep)
+    {opts : SearchOptions} {look : LogLookup σₕ} {rep dep} (h : LogInvariants sys look rep dep)
+    (h_bound : ∀ bound, opts.maxDepth = some bound → ∀ x, (rep x).isSome → dep x ≤ bound)
     {xs L : List σₕ} (h_nodup : xs.Nodup) (h_seen : ∀ x ∈ xs, (look x).isSome)
-    (hL : ∀ s, sys.reachable s → fp.view s ∈ L) : xs.length ≤ L.length := by
+    (hL : ∀ s, sys.inSearchScope opts s → fp.view s ∈ L) : xs.length ≤ L.length := by
   refine (List.subperm_of_subset h_nodup fun x hx => ?_).length_le
   have hr := h_seen x hx
   rw [h.rep_isSome_iff sys] at hr
   obtain ⟨s, hs⟩ := Option.isSome_iff_exists.mp hr
   rw [← h.rep_fp x s hs]
-  exact hL s (h.rep_reachable sys hs)
+  refine hL s ?_ ; unfold System.inSearchScope ; split
+  · exact h.rep_reachable sys hs
+  · rename_i hb ; exact h.rep_reachableIn sys hs (h_bound _ hb x hr)
 
 /-! ### Recursion of bounded depth -/
 
