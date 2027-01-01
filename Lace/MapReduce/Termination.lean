@@ -113,7 +113,7 @@ theorem breadthFirstSearchParallel.loop_eq_some
       · rename_i h_ne
         refine exists_bind_eq_some (IteratedProd.taskSplit_await_eq_some (g := fun a item => item ∈ a) _) ?_
         rintro _ ⟨results, h_results⟩
-        simp only [h_results, trySetViolationFound_default, Option.pure_def, dite_eq_ite, ite_self,
+        simp only [h_results, trySetViolationFound_default, Option.pure_def, ite_self,
           Option.bind_eq_bind, Option.bind_some]
         refine exists_bind_eq_some checkCancellationWithoutPeriodicUpdate_default fun newtime? h_nc => ?_
         have h_next := isConclusive_of_foundViolation (opts := opts)

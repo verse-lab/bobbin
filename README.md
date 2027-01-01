@@ -22,7 +22,7 @@ def counter : System Nat Unit String where
 
 -- Up to 4 workers; `none` instead of `some …` runs the sequential search.
 #eval findReachableThen (m := IO) (σₕ := Nat) (ShardOf := TreeMapShard Nat)
-  (monitor := {}) counter (some { numSubTasks := 4 })
+  (monitor := {}) (opts := {}) counter (some { numSubTasks := 4 })
   fun result _proof => IO.println (repr result)
 ```
 

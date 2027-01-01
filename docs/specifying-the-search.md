@@ -37,7 +37,7 @@ It does no harm if some symmetric states keep different fingerprints, for exampl
 Match on the result and use its proof, here `sound`:
 
 ```lean
-findReachableThen (σₕ := σ) (ShardOf := HAMTMapShard σ) (monitor := {}) sys cfg fun
+findReachableThen (σₕ := σ) (ShardOf := HAMTMapShard σ) (monitor := {}) (opts := {}) sys cfg fun
   | .foundViolation _ v t, sound => …
   | .normal stats, sound => …
   | .reachedDepthBound bound stats, sound => …
@@ -93,7 +93,7 @@ The same is proved of the `stats` in a normal result, where nothing is pending. 
 | `h.mem_map_view_iff h_view` | `reps` have the fingerprints of all reachable states and no others. So `stats.distinctStates` is the number of these fingerprints. |
 | `h.mem_iff h_inj` | `reps` are exactly the reachable states. So `stats.distinctStates` is their number. |
 
-`h.mem_map_view_iff` needs the special case `sys.ViewCongruent σₕ`. [ViewCongruent.lean](../LaceTest/ViewCongruent.lean) has an example with symmetric states. If the condition only holds with another `R`, the number of states can depend on the order in which the search finds them, and so on the number of workers.
+`h.mem_map_view_iff` needs the special case `sys.ViewCongruent σₕ`. [ViewCongruent.lean](../LaceTest/ViewCongruent.lean) has an example with symmetric states. If the condition only holds with another `R`, the number of states can depend on the order in which the search finds them, and so on the number of workers. So can the depth, and whether a search with a depth bound ends with `.normal` or with `.reachedDepthBound`.
 
 In a `.reachedDepthBound` result, `pending` has the states at the bound, which the search has checked but not expanded. From what is proved of its `stats`, [DepthBound.lean](../LaceTest/DepthBound.lean) concludes that `stats.distinctStates` is the number of states within the bound, if the fingerprint is the state itself.
 

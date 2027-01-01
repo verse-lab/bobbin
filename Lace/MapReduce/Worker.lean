@@ -198,12 +198,12 @@ def bfsBigStep
   (sys : System σ κ ν)
   (atBound : Bool)
   (globalSeen : MapReduceGlobalSeen σₕ Shard numShards)
-  (completedDepth : Nat)
+  (depth : Nat)
   (queue : List (MapReduceQueueItem σₕ σ κ)) :
   m (LawfulMapReduceSearchContextLocal (κ := κ) (sys.layer atBound) globalSeen (· ∈ queue)) :=
   let lctx : LawfulMapReduceSearchContextLocal (sys.layer atBound) globalSeen (fun _ => False) :=
-    ⟨MapReduceSearchContextLocal.initial completedDepth,
-      MapReduceSearchContextLocal.initial_invs (sys.layer atBound) globalSeen completedDepth⟩
+    ⟨MapReduceSearchContextLocal.initial depth,
+      MapReduceSearchContextLocal.initial_invs (sys.layer atBound) globalSeen depth⟩
   let res := lctx.processWorkQueue atBound queue (by exact processWorkQueue.subproof3)
   pure res
 

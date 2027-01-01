@@ -353,14 +353,14 @@ def breadthFirstSearchParallel.loop {m : Type → Type}
       let chunkSize := tovisitLen / numSplits
       let numLarge := tovisitLen % numSplits
       let splitLists := ListSplit.splitList numSplits chunkSize numLarge tovisit
-      let completedDepth := base.completedDepth
-      let atBound := opts.atBound base.currentFrontierDepth
+      let depth := base.currentFrontierDepth
+      let atBound := opts.atBound depth
       -- Map step: spawn parallel tasks
       -- **CAVEAT**: The call to `IO.asTask` **SHOULD NOT** be put in this procedure,
       -- as that might cause parallelism to vanish!!! Instead, the call should be defined
       -- in some other file.
       let tasks ← IteratedProd.taskSplit splitLists fun subList _ =>
-        LawfulMapReduceSearchContextLocal.bfsBigStep sys atBound globalSeen completedDepth subList
+        LawfulMapReduceSearchContextLocal.bfsBigStep sys atBound globalSeen depth subList
       -- Functions on an `IteratedProd` walk its index list at run time, passing each element to
       -- their callback. Indexed by `splitLists`, the tasks would make the main thread keep the
       -- whole frontier alive until the merge below, and free it there. Index them by the
@@ -387,10 +387,9 @@ def breadthFirstSearchParallel.loop {m : Type → Type}
         -- The merge preserves the invariants (`h_mctx'`)
         let mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := parallelCfg.numShards)
             sys opts := Subtype.mk ⟨base', statesGenerated', distinctStates', tovisitLen', tovisit', globalSeen'⟩ (heq.symm ▸ h_mctx')
-        -- Update progress on every diameter change, unless the search has ended or is at its depth bound
-        if h_running : base'.finished.isNone ∧ opts.atBound base'.completedDepth = false then
-          monitor.onProgress (mctx.val.stats base'.currentFrontierDepth)
-            (MapReduceSearchContextMain.stats_sound mctx.property (.inr ⟨by simpa using h_running, rfl⟩)).1
+        -- Update progress on every diameter change, unless the search has ended
+        if base'.finished.isNone then
+          monitor.onProgress mctx.val.stats (MapReduceSearchContextMain.stats_sound mctx.property).1
         -- Check for cancellation at most once per second
         let newtime? ← checkCancellationWithoutPeriodicUpdate (monitor := monitor) lastUpdateTime 1000
         match newtime? with
@@ -411,10 +410,8 @@ def breadthFirstSearchParallel {m : Type → Type}
   let res ← breadthFirstSearchParallel.loop (fp := fp) sys opts parallelCfg
     (Subtype.mk (MapReduceSearchContextMain.initial sys.initStates)
       (MapReduceSearchContextMain.initial_invs sys)) 0
-  -- Final update to ensure stats reflect finished state, with the depth of the last frontier
-  -- explored rather than of the next one.
-  monitor.onProgress (res.val.val.stats res.val.val.base.completedDepth)
-    (MapReduceSearchContextMain.stats_sound res.val.property (.inl rfl)).1
+  -- Final update to ensure stats reflect finished state
+  monitor.onProgress res.val.val.stats (MapReduceSearchContextMain.stats_sound res.val.property).1
   return res
 
 end Lace

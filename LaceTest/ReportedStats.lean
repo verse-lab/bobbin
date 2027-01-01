@@ -95,9 +95,7 @@ def checkReport (sys : System Nat Nat String) (layers expandable : List (List Na
   let depth := (List.range layers.length).findIdx fun depth => left ≤ (upTo (depth + 1)).length
   unless sequential ∨ left == (upTo (depth + 1)).length do
     throw s!"{left} states have left the queue, which are no whole layers"
-  -- after a round, the parallel search reports the depth of the next one
-  unless r.depth == if sequential ∨ last then depth else depth + 1 do
-    throw s!"depth {r.depth}, after {left} states"
+  unless r.depth == depth do throw s!"depth {r.depth}, after {left} states"
   unless r.depth ≤ expandable.length do throw s!"depth {r.depth}, beyond the depth bound"
   if !r.violation then
     let expanded := expandable.flatten.take left
@@ -124,8 +122,7 @@ def check (sys : System Nat Nat String) (cfg : Option ParallelConfig) (stopAt ma
   let (result, reports) ← search sys cfg stopAt { maxDepth }
   return do
     for (r, i) in reports.zipIdx do checkReport sys layers expandable cfg.isNone (i + 1 == reports.size) r
-    -- The parallel search does not report after the round at the depth bound.
-    let steps := if cfg.isNone then states.length + 1 else expandable.length
+    let steps := if cfg.isNone then states.length + 1 else layers.length
     let checkEnd (stats : SearchStats Nat) : Except String Unit := do
       unless states.all (isSafe sys) do throw "the search has found nothing, but there is a violation"
       -- A stop request at the sequential search's empty-queue step skips its periodic report.
@@ -184,9 +181,8 @@ def searchTo (n : Nat) (sys : System Nat Nat String) (cfg : Option ParallelConfi
 
 #eval show IO Unit from do
   for cfg in configs do
-    -- At the end, the parallel search reports the depth of its last round, one less than after that round.
-    unless (← searchTo 50 upwards cfg).any (49 ≤ ·.val) do
-      throw (IO.userError s!"{repr cfg}: no proof that a violation takes at least 49 transitions")
+    unless (← searchTo 50 upwards cfg).any (50 ≤ ·.val) do
+      throw (IO.userError s!"{repr cfg}: no proof that a violation takes at least 50 transitions")
     unless (← searchTo 50 upwards cfg { maxDepth := some 30 }).any (·.val == 30) do
       throw (IO.userError s!"{repr cfg}: no proof that a violation takes at least 30 transitions")
 

@@ -194,8 +194,8 @@ variable {σ κ σₕ ν : Type}
 @[inline]
 def hasFinished (ctx : BaseSearchContext σₕ ν) : Bool := ctx.finished.isSome
 
-/-- The depth up to which ALL states have been fully explored (successors enqueued): the one before
-the frontier's, and `0` while the frontier is at depth `0`. -/
+/-- The depth up to which all states have been processed: the one before the frontier's, and `0` while
+the frontier is at depth `0`. -/
 @[inline]
 def completedDepth (ctx : BaseSearchContext σₕ ν) : Nat := ctx.currentFrontierDepth - 1
 

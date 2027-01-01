@@ -52,10 +52,9 @@ def findReachableThen (finish : (result : Result σ κ σₕ ν) → ResultSound
         TerminationSound sys rep mctx.val.base.finished := by
       obtain ⟨rep, dep, h⟩ := mctx.property
       exact ⟨rep, dep, h.log_invs, h.termination_sound⟩
-    let stats := mctx.val.stats mctx.val.base.completedDepth
-    let result := searchResult sys mctx.val.base mctx.val.globalSeen.get? stats h_log h_fin
+    let result := searchResult sys mctx.val.base mctx.val.globalSeen.get? mctx.val.stats h_log h_fin
     have h_result : ResultSound sys result := by
-      have h_stats := MapReduceSearchContextMain.stats_sound mctx.property (.inl rfl)
+      have h_stats := MapReduceSearchContextMain.stats_sound mctx.property
       obtain ⟨rep, dep, h⟩ := mctx.property
       exact searchResult_sound sys _ _ _ h_log h_fin h.log_invs h.stable_closed h_stats
     monitor.onFinished fun _ => mctx.val.globalSeen.shards.val.toList.filterMap (MapShard.tableStats (α := σₕ))
