@@ -64,7 +64,7 @@ depth bound the queue is empty. `keys` are the fingerprints in its log, and `que
 theorem StableClosed.stats_sound {opts : SearchOptions} {pending : σₕ → Prop}
     {finished : Option (TerminationReason σₕ ν)}
     {p : SearchStats κ} (h : StableClosed sys opts rep dep pending p.depth finished)
-    (h_term : TerminationSound sys rep finished) (h_log : LogInvariants sys look rep dep)
+    (h_log : LogInvariants sys look rep dep)
     {keys queue : List σₕ} (h_keys : ∀ x, x ∈ keys ↔ (look x).isSome) (h_keys_nodup : keys.Nodup)
     (h_distinct : p.distinctStates = keys.length)
     (h_queue : ∀ x, x ∈ queue ↔ pending x) (h_queue_nodup : queue.Nodup) (h_size : p.queue = queue.length)
@@ -86,7 +86,8 @@ theorem StableClosed.stats_sound {opts : SearchOptions} {pending : σₕ → Pro
         ClosedOn sys rep dep fun x => P x ∧ opts.atBound (dep x) = false :=
       h.extend sys (fun _ _ h => ⟨h, rfl⟩) fun _ _ hx hP => ⟨hx, hP.1, hP.2.symm⟩
     match finished with
-    | some (.foundViolation ..) => exact ⟨_, h.2.2, by grind [TerminationSound]⟩
+    | some (.foundViolation ..) =>
+      obtain ⟨_, ⟨_, _, hv⟩, h⟩ := h ; have := sys.visit_violations_subset _ hv ; exact ⟨_, h, by grind⟩
     | some .normal => exact ⟨_, h.2, by grind⟩
     | none | some .cancelled => exact ⟨_, h_below h, by grind [SearchOptions.atBound_eq_false_iff]⟩
     | some (.reachedDepthBound _) =>

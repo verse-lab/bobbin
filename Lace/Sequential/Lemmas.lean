@@ -72,7 +72,7 @@ theorem SequentialSearchContext.initial_invs :
   exists rep, fun _ => 0 ; dsimp [rep]
   constructor
   on_goal 1=> constructor
-  all_goals (try simp [TerminationSound, StableClosed, ← SizedQueue.mem_ofList, Option.bind_eq_some_iff]) ; try grind
+  all_goals (try simp [StableClosed, ← SizedQueue.mem_ofList, Option.bind_eq_some_iff]) ; try grind
   · intros s hin ; simp only [Std.HashMap.mem_iff_isSome_getElem?, Option.isSome_iff_exists, h4]
     simp [List.mk_mem_zipIdx_iff_getElem?] at h2
     replace ⟨i, hi⟩ := List.getElem?_of_mem hin
@@ -92,7 +92,6 @@ theorem SequentialSearchContext.Invariants.setCancelled
   SequentialSearchContext.Invariants sys opts none ⟨{ ctx with finished := some .cancelled }, stats, log, sq⟩ rep dep :=
   { h with
     stable_closed := by simpa [StableClosed, h_not_finished] using h.stable_closed
-    termination_sound := trivial
     terminate_empty_queue := by simp }
 
 /-- When finishing processing a state, we move from having that state `curr`
@@ -134,7 +133,7 @@ theorem SequentialSearchContext.stats_sound {sctx : SequentialSearchContext σ �
         sctx.stats.depth = bound ∧ sctx.stats.queue = 0 := by
   obtain ⟨rep, dep, h⟩ := h
   have h_queue {item} : item ∈ sctx.queue ↔ item ∈ sctx.queue.toList := SizedQueue.mem_toList ..
-  refine h.stable_closed.stats_sound h.termination_sound h.log_invs
+  refine h.stable_closed.stats_sound h.log_invs
     (fun _ => Std.HashMap.mem_keys.trans Std.HashMap.mem_iff_isSome_getElem?) Std.HashMap.nodup_keys
     Std.HashMap.length_keys.symm (queue := sctx.queue.toList.map (·.fingerprint)) ?_ h.queue_nodup ?_ ?_ ?_
     h.depth_reached h.dep_le_bound ?_

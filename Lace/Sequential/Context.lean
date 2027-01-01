@@ -83,7 +83,6 @@ structure SequentialSearchContext.Invariants
     sctx.base.currentFrontierDepth ≤ bound ∧ ∀ x, (rep x).isSome → dep x ≤ bound
   stable_closed : StableClosed sys opts rep dep
     (fun x => x ∈ inTransit ∨ ∃ item ∈ sctx.queue, item.fingerprint = x) sctx.base.currentFrontierDepth sctx.base.finished
-  termination_sound : TerminationSound sys rep sctx.base.finished
   terminate_empty_queue : sctx.base.finished = some .normal → sctx.queue.isEmpty
 
 abbrev LawfulSequentialSearchContext : Type :=

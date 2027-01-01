@@ -101,7 +101,6 @@ theorem MapReduceSearchContextMain.Invariants.setExploredAll [MapShard σₕ (Lo
   have h_closed := h.stable_closed ; rw [h_not_finished] at h_closed
   refine { h with
     stable_closed := h_closed.stableClosed_endReason sys (by simp_all) fun x hx => ?_
-    termination_sound := .endReason sys
     terminate_empty_queue := fun _ => h_empty }
   -- nothing is on the frontier, so nothing is as deep as it
   have := h.dep_le x hx ; have := h.deepest_tovisit x hx
@@ -115,7 +114,6 @@ theorem MapReduceSearchContextMain.Invariants.setCancelled [MapShard σₕ (LogE
     { mctx with base := { mctx.base with finished := some .cancelled } } rep dep :=
   { h with
     stable_closed := by simpa [StableClosed, h_not_finished] using h.stable_closed
-    termination_sound := trivial
     terminate_empty_queue := by simp }
 
 /-- The statistics of the search so far. Their depth is that of the last layer it has explored. -/
@@ -138,7 +136,7 @@ theorem MapReduceSearchContextMain.stats_sound [MapShard σₕ (LogEntry σₕ) 
   have h_le : mctx.base.completedDepth ≤ mctx.base.currentFrontierDepth ∧
       mctx.base.currentFrontierDepth ≤ mctx.base.completedDepth + 1 := by
     unfold BaseSearchContext.completedDepth ; omega
-  refine h.stable_closed.stats_sound h.termination_sound h.log_invs
+  refine h.stable_closed.stats_sound h.log_invs
     (fun _ => ShardedUSize.mem_toList.trans ShardedMapUSize.mem_iff_isSome_get?) ShardedUSize.nodup_toList
     ShardedUSize.length_toList (queue := mctx.tovisit.map (·.fingerprint)) ?_ h.tovisit_nodup ?_ ?_ ?_
     h.depth_reached h.dep_le_bound ?_

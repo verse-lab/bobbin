@@ -54,18 +54,16 @@ theorem ResultSound.violations_eq_nil [fp : StateFingerprint σ σₕ] {opts : S
   let ⟨_, _, h⟩ := h ; h.violations_eq_nil h_view
 
 /-- The result of a finished search, with a trace for a violation, recovered in `sys` from the
-search's log `look`: for some representatives, the log is sound, and so is the reason that `ctx`
-records. The search has finished, so `ctx` records one. -/
+search's log `look`, which is sound and has the fingerprint of the violation. The search has finished,
+so `ctx` records why. -/
 def searchResult [fp : StateFingerprint σ σₕ]
   (ctx : BaseSearchContext σₕ ν) (look : LogLookup σₕ) (stats : SearchStats κ)
-  (h : ∃ rep dep, LogInvariants sys look rep dep ∧ TerminationSound sys rep ctx.finished)
+  (h : (∃ rep dep, LogInvariants sys look rep dep) ∧
+    ∀ x v, ctx.finished = some (.foundViolation x v) → (look x).isSome)
   (h_fin : ctx.finished.isSome) :
   Result σ κ σₕ ν :=
   match hf : ctx.finished with
-  | some (.foundViolation x v) =>
-    .foundViolation x v (recoverTrace sys look x (h.imp fun _ h => h.imp fun _ h => h.1) (by
-      obtain ⟨rep, dep, hinv, hterm⟩ := h ; rw [hf] at hterm ; obtain ⟨s, hs, -⟩ := hterm
-      exact hinv.rep_mem x (by simp [hs])))
+  | some (.foundViolation x v) => .foundViolation x v (recoverTrace sys look x h.1 (h.2 x v hf))
   | some (.reachedDepthBound bound) => .reachedDepthBound bound stats
   | some .cancelled =>
     -- The monitor stopped the search
@@ -73,11 +71,12 @@ def searchResult [fp : StateFingerprint σ σₕ]
   | some .normal => .normal stats
   | none => absurd h_fin (by simp [hf])
 
-/-- The result of a finished search satisfies `ResultSound` given the log and termination
-invariants, what the search has closed, and what is proved of its statistics. -/
+/-- The result of a finished search satisfies `ResultSound` given the log invariants, what the search
+has closed, and what is proved of its statistics. -/
 theorem searchResult_sound [fp : StateFingerprint σ σₕ]
   (ctx : BaseSearchContext σₕ ν) (look : LogLookup σₕ) (stats : SearchStats κ)
-  (h : ∃ rep dep, LogInvariants sys look rep dep ∧ TerminationSound sys rep ctx.finished)
+  (h : (∃ rep dep, LogInvariants sys look rep dep) ∧
+    ∀ x v, ctx.finished = some (.foundViolation x v) → (look x).isSome)
   (h_fin : ctx.finished.isSome)
   {opts : SearchOptions} {rep : σₕ → Option σ} {dep : σₕ → Nat} {pending : σₕ → Prop} {d : Nat}
   (h_log : LogInvariants sys look rep dep) (h_closed : StableClosed sys opts rep dep pending d ctx.finished)

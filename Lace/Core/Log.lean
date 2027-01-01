@@ -139,23 +139,11 @@ theorem ClosedOn.stableClosed_endReason {rep : σₕ → Option σ} {dep : σₕ
       have hx' := hP x (Option.isSome_of_eq_some hx) ; ⟨hx, hx'.1, h' x hx'.2⟩
   unfold SearchOptions.endReason ; grind [StableClosed, SearchOptions.atBound]
 
-/-! ### The violation that ends a search -/
-
-/-- The violation that the search ended with, if any, is one of the representative of its
-fingerprint. -/
-def TerminationSound (rep : σₕ → Option σ) : Option (TerminationReason σₕ ν) → Prop
-  | some (.foundViolation x v) => ∃ s, rep x = some s ∧ v ∈ (sys.expand s).violations
-  | _ => True
-
-omit fp in
-theorem TerminationSound.mono {rep rep' : σₕ → Option σ}
-    (hle : ∀ x s, rep x = some s → rep' x = some s) {r : Option (TerminationReason σₕ ν)}
-    (h : TerminationSound sys rep r) : TerminationSound sys rep' r := by
-  unfold TerminationSound at h ⊢ ; grind
-
-omit fp in
-theorem TerminationSound.endReason {rep : σₕ → Option σ} {opts : SearchOptions} {depth : Nat} :
-    TerminationSound sys rep (some (opts.endReason depth)) := by
-  unfold SearchOptions.endReason ; split <;> (try split) <;> trivial
+/-- The log has the fingerprint of a violation that ended the search. -/
+theorem StableClosed.isSome_of_foundViolation {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat}
+    {opts : SearchOptions} {pending : σₕ → Prop} {d : Nat} {finished : Option (TerminationReason σₕ ν)}
+    (h : StableClosed sys opts rep dep pending d finished) (h_log : LogInvariants sys look rep dep) :
+    ∀ x v, finished = some (.foundViolation x v) → (look x).isSome := by
+  rintro x v rfl ; obtain ⟨-, ⟨s, hs, -⟩, -⟩ := h ; exact h_log.rep_mem x (by simp [hs])
 
 end Lace

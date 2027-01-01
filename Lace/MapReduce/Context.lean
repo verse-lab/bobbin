@@ -147,7 +147,6 @@ structure MapReduceSearchContextMain.Invariants [MapShard σₕ (LogEntry σₕ)
     mctx.base.completedDepth ≤ bound ∧ ∀ x, (rep x).isSome → dep x ≤ bound
   stable_closed : StableClosed sys opts rep dep
     (fun x => ∃ item ∈ mctx.tovisit, item.fingerprint = x) mctx.base.completedDepth mctx.base.finished
-  termination_sound : TerminationSound sys rep mctx.base.finished
   terminate_empty_queue : mctx.base.finished = some .normal → mctx.tovisit.isEmpty
 
 abbrev LawfulMapReduceSearchContextMain [MapShard σₕ (LogEntry σₕ) Shard] : Type :=

@@ -93,7 +93,7 @@ theorem MapReduceSearchContextMain.Invariants.of_mergeLayer_initialMapReduceQueu
   exists rep, fun _ => 0 ; dsimp [rep]
   constructor
   on_goal 1=> constructor
-  all_goals (try simp [h_fin, h_depth, BaseSearchContext.completedDepth, TerminationSound, StableClosed,
+  all_goals (try simp [h_fin, h_depth, BaseSearchContext.completedDepth, StableClosed,
     Option.bind_eq_some_iff]) ; try grind
   · intro x ; cases ShardedMapUSize.get? seen x <;> simp
   · intro x i hx
@@ -268,10 +268,6 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
       exact ⟨_, by simp [h.1], h.2.trans ((hctx.tovisit_dep item hi).trans h_completed.symm)⟩
     dep_le_bound := fun bound hb => h_completed.symm ▸ h_bound bound hb
     stable_closed := ?_
-    termination_sound := by
-      rcases h_violation with hf | ⟨P, hP, item, v, hi, hf, hv⟩ <;> dsimp only <;> rw [hf]
-      · trivial
-      · exact ⟨_, (hmono _ _ (hctx.tovisit_rep item (h_chunk P hP item hi))).1, sys.visit_violations_subset _ hv⟩
     terminate_empty_queue := by
       intro h
       rcases h_violation with hf | ⟨_, _, _, _, _, hf, _⟩ <;> cases hf.symm.trans h }⟩

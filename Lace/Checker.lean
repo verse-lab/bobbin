@@ -47,10 +47,10 @@ def findReachableThen {opts : SearchOptions} [monitor : Monitor κ m (ReportSoun
   match parallelCfg with
   | some cfg => do
     let ⟨mctx, h_fin⟩ ← breadthFirstSearchParallel (σₕ := σₕ) (Shard := ShardOf (LogEntry σₕ)) sys cfg opts
-    have h_log : ∃ rep dep, LogInvariants sys mctx.val.globalSeen.get? rep dep ∧
-        TerminationSound sys rep mctx.val.base.finished := by
+    have h_log : (∃ rep dep, LogInvariants sys mctx.val.globalSeen.get? rep dep) ∧
+        ∀ x v, mctx.val.base.finished = some (.foundViolation x v) → (mctx.val.globalSeen.get? x).isSome := by
       obtain ⟨rep, dep, h⟩ := mctx.property
-      exact ⟨rep, dep, h.log_invs, h.termination_sound⟩
+      exact ⟨⟨rep, dep, h.log_invs⟩, h.stable_closed.isSome_of_foundViolation sys h.log_invs⟩
     let result := searchResult sys mctx.val.base mctx.val.globalSeen.get? mctx.val.stats h_log h_fin
     have h_result : ResultSound sys result opts := by
       have h_stats := MapReduceSearchContextMain.stats_sound mctx.property
@@ -61,10 +61,10 @@ def findReachableThen {opts : SearchOptions} [monitor : Monitor κ m (ReportSoun
     return (← keepingThen mctx (finish result h_result)).1
   | none => do
     let ⟨sctx, h_fin⟩ ← breadthFirstSearchSequential (σₕ := σₕ) sys 60000 opts
-    have h_log : ∃ rep dep, LogInvariants sys (logLookup sctx.val.log) rep dep ∧
-        TerminationSound sys rep sctx.val.base.finished := by
+    have h_log : (∃ rep dep, LogInvariants sys (logLookup sctx.val.log) rep dep) ∧
+        ∀ x v, sctx.val.base.finished = some (.foundViolation x v) → (logLookup sctx.val.log x).isSome := by
       obtain ⟨rep, dep, h⟩ := sctx.property
-      exact ⟨rep, dep, h.log_invs, h.termination_sound⟩
+      exact ⟨⟨rep, dep, h.log_invs⟩, h.stable_closed.isSome_of_foundViolation sys h.log_invs⟩
     let result := searchResult sys sctx.val.base (logLookup sctx.val.log) sctx.val.stats h_log h_fin
     have h_result : ResultSound sys result opts := by
       have h_stats := SequentialSearchContext.stats_sound sys sctx.property

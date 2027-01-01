@@ -144,7 +144,7 @@ theorem SequentialSearchContext.processSuccessors_preserves_invs
     fun_cases tryExploreNeighbor
     · exact ih h_not_finished h_depth { hinv with } hrep hdep
     · rename_i ctx stats log sq fingerprint hnotseen ; subst fingerprint
-      rcases hinv with ⟨hlog, hq, hqd, hqn, hqs, hle, hdq, -, hbd, hcl, hf, -⟩
+      rcases hinv with ⟨hlog, hq, hqd, hqn, hqs, hle, hdq, -, hbd, hcl, -⟩
       dsimp only at *
       simp at hnotseen
       obtain ⟨h_bound, hmem⟩ := sys.getElem?_visit_succs (List.mem_zipIdx_iff_getElem?.mp hmem)
@@ -175,7 +175,6 @@ theorem SequentialSearchContext.processSuccessors_preserves_invs
         refine hcl.extend sys hext fun x s hx hnp => ?_
         simp only [SizedQueue.mem_enqueue_iff, or_and_right, exists_or, exists_eq_left, not_or] at hnp ⊢
         unfold repUpdate at hx ; grind
-      · exact hf.mono sys fun x s h => (hext x s h).1
       · simp [h_not_finished]
 
 theorem SequentialSearchContext.bfsStep_preserves_invs
@@ -184,7 +183,7 @@ theorem SequentialSearchContext.bfsStep_preserves_invs
   (h : ∃ rep dep, sctx.Invariants sys opts none rep dep) :
   ∃ rep dep, (sctx.bfsStep sys opts).Invariants sys opts none rep dep := by
   rcases sctx with ⟨ctx, stats, log, sq⟩
-  obtain ⟨rep, dep, hlog, hq, hqd, hqn, hqs, hle, hdq, hdr, hbd, hcl, hf, -⟩ := h
+  obtain ⟨rep, dep, hlog, hq, hqd, hqn, hqs, hle, hdq, hdr, hbd, hcl, -⟩ := h
   dsimp only at * ; rw [h_not_finished] at hcl
   have hspec := SizedQueue.dequeue?_spec sq
   unfold bfsStep ; dsimp only
@@ -193,7 +192,7 @@ theorem SequentialSearchContext.bfsStep_preserves_invs
     simp only [SizedQueue.mem_toList, hspec, List.map_cons, List.nodup_cons, List.pairwise_cons,
       List.forall_mem_cons, List.forall_mem_map] at hq hqd hqn hqs hdq hcl
   · -- the queue is empty, so nothing is pending, and nothing is deeper than the frontier
-    refine ⟨rep, dep, hlog, ?_, ?_, ?_, ?_, hle, ?_, hdr, hbd, hcl.stableClosed_endReason sys ?_ ?_, .endReason sys, ?_⟩ <;>
+    refine ⟨rep, dep, hlog, ?_, ?_, ?_, ?_, hle, ?_, hdr, hbd, hcl.stableClosed_endReason sys ?_ ?_, ?_⟩ <;>
       simp_all [SizedQueue.not_mem_iff_isEmpty, SizedQueue.mem_toList]
   clear hdr
   -- the queue goes by depth, so the frontier is now as deep as its first state
@@ -203,12 +202,11 @@ theorem SequentialSearchContext.bfsStep_preserves_invs
   fun_cases BaseSearchContext.processState fpSt (sys.visitAt opts depth curr) ctx
   · -- a violation ends the search, and all states less deep have left the queue
     refine ⟨rep, dep, hlog, ?_, ?_, hqn.2, ?_, by grind, ?_, fun _ => h_reached, ?_,
-      ⟨hqd.1, ⟨curr, hq.1, by simp [*]⟩, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) ?_⟩,
-      ⟨curr, hq.1, sys.visit_violations_subset (atBound := opts.atBound depth) _ (by simp [*])⟩, by simp⟩
+      ⟨hqd.1, ⟨curr, hq.1, by simp [*]⟩, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) ?_⟩, by simp⟩
     all_goals simp only [SizedQueue.mem_toList, List.pairwise_cons, List.forall_mem_map]
     exacts [hq.2, hqd.2, hqs.2, by grind, by grind, by grind [SearchOptions.atBound_eq_false_iff]]
   · refine processSuccessors_preserves_invs h_not_finished rfl
-      ⟨hlog, ?_, ?_, hqn.2, ?_, by grind, ?_, fun _ => h_reached, ?_, ?_, hf, by simp [h_not_finished]⟩ hq.1 hqd.1 ‹_›
+      ⟨hlog, ?_, ?_, hqn.2, ?_, by grind, ?_, fun _ => h_reached, ?_, ?_, by simp [h_not_finished]⟩ hq.1 hqd.1 ‹_›
     all_goals simp only [h_not_finished, SizedQueue.mem_toList, List.pairwise_cons, List.forall_mem_map]
     exacts [hq.2, hqd.2, hqs.2, by grind, by grind, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) (by grind)]
 
