@@ -101,8 +101,9 @@ theorem bad_reachable : sys.reachable .bad :=
   .step (sys := sys) (l := ()) .initial .bad (.init _ (by simp [sys])) (by simp [sys])
 
 -- So the premise of the guarantee fails, and so does its conclusion.
-example : ¬ sys.ViewCongruent Bool :=
-  fun h => absurd ((h _ _ bad_reachable good_reachable rfl).1 rfl) (by simp [sys])
+example : ¬ sys.ViewWithin Bool R := by
+  rintro ⟨of_view, -, viol, -⟩
+  simpa [sys] using viol bad_reachable good_reachable (of_view bad_reachable good_reachable rfl) rfl
 
 example : ¬ ∀ s, sys.reachable s → (sys.expand s).violations = [] :=
   fun h => absurd (h _ bad_reachable) (by simp [sys])

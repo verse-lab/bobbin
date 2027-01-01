@@ -31,6 +31,7 @@ Lace is a Lean 4 library for verified BFS. Start with the [README](README.md).
 
 ## Checks and commits
 
+- Use the Lean module system in test files too, except for tests such as [TrustAudit.lean](LaceTest/TrustAudit.lean) that need access to hidden definitions throughout their transitive imports.
 - Run `lake build` and `lake test` after every change. Both take seconds.
 - A bug fix comes with a test in `LaceTest/` that fails without it.
 - Some notes in the working tree are untracked on purpose. Stage files by name, and do not refer to these notes from tracked files.

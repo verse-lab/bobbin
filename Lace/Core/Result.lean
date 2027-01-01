@@ -20,13 +20,13 @@ deriving Inhabited, Repr
 variable {σ κ σₕ ν : Type} (sys : System σ κ ν)
 
 /-- A reported violation has a valid trace ending at a state with that violation. If the fingerprint
-satisfies `System.ViewCongruent`, which it does if it is injective on the reachable states, there is
+satisfies `System.ViewWithin`, which it does if it is injective on the reachable states, there is
 no shorter trace to a violation. For what a normal result means, see `ResultSound.violations_eq_nil`
 and the theorems about `Explored`. -/
 @[expose] def ResultSound [fp : StateFingerprint σ σₕ] : Result σ κ σₕ ν → Prop
   | .foundViolation _ v t =>
     t.isValid sys ∧ v ∈ (sys.expand t.lastState).violations ∧
-    (sys.ViewCongruent σₕ → ∀ t' : Trace σ κ,
+    (∀ {R : σ → σ → Prop}, sys.ViewWithin σₕ R → ∀ t' : Trace σ κ,
       t'.isValid sys → (sys.expand t'.lastState).violations ≠ [] → t.length ≤ t'.length)
   | .normal stats => ∃ reps : List σ, stats.Sound σₕ sys reps
   | .reachedDepthBound _ _ | .cancelled => True
@@ -34,7 +34,7 @@ and the theorems about `Explored`. -/
 variable {sys} in
 /-- A normal result rules out violations at all reachable states. -/
 theorem ResultSound.violations_eq_nil [fp : StateFingerprint σ σₕ] {stats : SearchStats κ}
-    (h : ResultSound (σₕ := σₕ) sys (.normal stats)) (h_view : sys.ViewCongruent σₕ) :
+    {R : σ → σ → Prop} (h : ResultSound (σₕ := σₕ) sys (.normal stats)) (h_view : sys.ViewWithin σₕ R) :
     ∀ s, sys.reachable s → (sys.expand s).violations = [] :=
   let ⟨_, h⟩ := h ; h.violations_eq_nil h_view
 

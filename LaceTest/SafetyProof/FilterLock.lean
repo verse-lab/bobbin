@@ -1,4 +1,10 @@
-import Lace
+module
+
+public import Lace
+meta import Lace
+import all Lace.MapReduce.Search
+
+public section
 
 /-! # A safety proof from a search
 

@@ -7,7 +7,7 @@ public meta import LaceTest.ModelCheckNormalResult
 
 public meta section
 
-/-! What a search guarantees if its view satisfies `System.ViewCongruent`. A normal result rules out
+/-! What a search guarantees if its view satisfies `System.ViewWithin`. A normal result rules out
 all violations, and no trace to a violation is shorter than the reported one. The callback of the
 search can return both proofs. An injective view satisfies the condition, and so does one that merges
 symmetric states. If a view does not, a collision can hide a shorter trace. -/
@@ -19,7 +19,7 @@ namespace ViewCongruent
 /-- Search `sys`, and return the number of states it kept with the proof that `sys` has no violation,
 or a trace to a violation with the proof that no other is shorter. -/
 def search [BEq κ] [Hashable κ] [fp : StateFingerprint σ σₕ] (sys : System σ κ ν)
-    (h : sys.ViewCongruent σₕ) (cfg : Option ParallelConfig) :
+    (h : sys.ViewWithin σₕ R) (cfg : Option ParallelConfig) :
     IO ({ _n : Nat // ∀ s, sys.reachable s → (sys.expand s).violations = [] } ⊕
       { t : Trace σ κ // ∀ t' : Trace σ κ, t'.isValid sys →
         (sys.expand t'.lastState).violations ≠ [] → t.length ≤ t'.length }) :=
@@ -55,8 +55,9 @@ theorem reachable_5 : sys.reachable ⟨5⟩ :=
   .step (sys := sys) (l := ()) ⟨4⟩ ⟨5⟩ (.init _ (by simp [sys])) (by simp [sys])
 
 -- So the premise of the guarantee fails,
-example : ¬ sys.ViewCongruent (fp := collision) Exact.Count :=
-  fun h => absurd ((h _ _ reachable_5 reachable_1 rfl).1 (by simp [sys])) (by simp [sys])
+example : ¬ sys.ViewWithin (fp := collision) Exact.Count R := by
+  rintro ⟨of_view, -, viol, -⟩
+  simpa [sys] using viol reachable_5 reachable_1 (of_view reachable_5 reachable_1 rfl)
 
 -- and so does its conclusion: the search drops `4`, and finds only the longer trace.
 #eval do
@@ -93,12 +94,13 @@ theorem congruent (lock : Bool) : (sys lock).ViewCongruent (Fin 3 × Fin 3) := b
   have h : ∀ (lock : Bool) (p q p' q' : Fin 3), sorted (p, q) = sorted (p', q') →
       (((sys lock).expand (p', q')).violations = [] → ((sys lock).expand (p, q)).violations = []) ∧
       ∀ x ∈ ((sys lock).expand (p, q)).succs, ∃ y ∈ ((sys lock).expand (p', q')).succs,
-        sorted y.2 = sorted x.2 := by
+        sorted x.2 = sorted y.2 := by
     decide
-  intro (p, q) (p', q') _ _ heq
-  refine ⟨(h lock p q p' q' heq).1, fun l v hv => ?_⟩
-  obtain ⟨y, hy, heq⟩ := (h lock p q p' q' heq).2 _ hv
-  exact ⟨y.1, y.2, hy, heq⟩
+  exact {
+    of_view _ _ := id
+    trans := Eq.trans
+    viol _ _ heq := (h lock _ _ _ _ heq).1
+    step _ _ heq _ _ hv := have ⟨y, hy, heq⟩ := (h lock _ _ _ _ heq).2 _ hv ; ⟨y.1, y.2, hy, heq⟩ }
 
 -- `(1, 0)` and `(0, 1)` have the same view, so it is not injective on the reachable states.
 example (lock : Bool) : ¬ Lace.Function.InjectiveOn sorted (sys lock).reachable := by

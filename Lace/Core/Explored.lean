@@ -9,7 +9,7 @@ namespace Lace
 /-! ## The states a search has explored -/
 
 variable {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
-  {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat}
+  {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat} {R : σ → σ → Prop}
 
 /-- What a search has explored: one reachable state for each fingerprint it has seen. Those in `pending`
 are not expanded yet, and at a normal end there are none. -/
@@ -34,25 +34,35 @@ theorem length_le (h : Explored σₕ sys expanded pending) {all : List σ}
   rw [← List.length_append]
   exact (List.subperm_of_subset h.nodup fun s hs => h_all s (h.reachable s hs)).length_le
 
+/-- At a normal end, every reachable state is related to one that the search has seen. -/
+theorem exists_rep (h : Explored σₕ sys reps) (h_view : sys.ViewWithin σₕ R) {s : σ}
+    (hs : sys.reachable s) : ∃ r ∈ reps, R s r := by
+  obtain ⟨-, h_reach, h_init, h_closed⟩ := h ; simp only [List.append_nil] at h_reach h_init h_closed
+  induction hs with
+  | init s hs =>
+    obtain ⟨r, hr, heq⟩ := List.mem_map.mp (h_init s hs)
+    exact ⟨r, hr, h_view.of_view (.init _ hs) (h_reach r hr) heq.symm⟩
+  | step s v hs hv ih =>
+    obtain ⟨r, hr, h_rel⟩ := ih
+    obtain ⟨l', v', hv', h_rel'⟩ := h_view.step hs (h_reach r hr) h_rel hv
+    obtain ⟨u, hu, heq⟩ := List.mem_map.mp ((h_closed r hr).2 l' v' hv')
+    exact ⟨u, hu, h_view.trans h_rel'
+      (h_view.of_view (.step _ _ (h_reach r hr) hv') (h_reach u hu) heq.symm)⟩
+
 /-- At a normal end, the search has seen the fingerprints of the reachable states and no others. -/
 theorem mem_map_view_iff (h : Explored σₕ sys reps) (h_view : sys.ViewCongruent σₕ) {x : σₕ} :
     x ∈ reps.map fp.view ↔ ∃ s, sys.reachable s ∧ fp.view s = x := by
-  obtain ⟨-, h_reach, h_init, h_closed⟩ := h ; simp only [List.append_nil] at h_reach h_init h_closed
   constructor
-  · intro hx ; obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hx ; exact ⟨s, h_reach s hs, rfl⟩
-  · rintro ⟨s, hs, rfl⟩ ; induction hs with
-    | init s hs => exact h_init s hs
-    | step s v hs hv ih =>
-      obtain ⟨r, hr, heq⟩ := List.mem_map.mp ih
-      obtain ⟨l', v', hv', heq'⟩ := (h_view s r hs (h_reach r hr) heq.symm).2 _ v hv
-      exact heq' ▸ (h_closed r hr).2 l' v' hv'
+  · intro hx ; obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hx
+    exact ⟨s, h.reachable s (by simpa using hs), rfl⟩
+  · rintro ⟨s, hs, rfl⟩ ; obtain ⟨r, hr, heq⟩ := h.exists_rep h_view hs
+    exact heq ▸ List.mem_map_of_mem hr
 
 /-- After a normal end, no reachable state has a violation. -/
-theorem violations_eq_nil (h : Explored σₕ sys reps) (h_view : sys.ViewCongruent σₕ) :
+theorem violations_eq_nil (h : Explored σₕ sys reps) (h_view : sys.ViewWithin σₕ R) :
     ∀ s, sys.reachable s → (sys.expand s).violations = [] := by
-  intro s hs
-  obtain ⟨r, hr, heq⟩ := List.mem_map.mp ((h.mem_map_view_iff h_view).mpr ⟨s, hs, rfl⟩)
-  exact (h_view s r hs (h.reachable r (by simpa using hr)) heq.symm).1 (h.closed r hr).1
+  intro s hs ; obtain ⟨r, hr, h_rel⟩ := h.exists_rep h_view hs
+  exact h_view.viol hs (h.reachable r (by simpa using hr)) h_rel (h.closed r hr).1
 
 /-- All searches that end normally have seen the same number of states. -/
 theorem length_unique (h : Explored σₕ sys reps) (h' : Explored σₕ sys reps')

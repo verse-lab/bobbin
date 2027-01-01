@@ -9,7 +9,7 @@ namespace Lace
 /-! ## What is proved of the statistics -/
 
 variable {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
-  {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat}
+  {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat} {R : σ → σ → Prop}
 
 /-- What the statistics `p` say of a search that has explored `expanded` and `pending`. Nothing is
 proved of `statesFound` and `actionStats`. -/
@@ -18,8 +18,9 @@ structure SearchStats.Sound (σₕ : Type) [fp : StateFingerprint σ σₕ] (sys
   distinctStates : p.distinctStates = expanded.length + pending.length
   /-- The queue has all pending states, unless one of them has a violation. -/
   queue : p.queue = pending.length ∨ p.queue ≤ pending.length ∧ ∃ s ∈ pending, (sys.expand s).violations ≠ []
-  /-- Every state reachable in fewer than `depth` transitions is expanded, up to its fingerprint. -/
-  depth : sys.ViewCongruent σₕ → ∀ s, sys.reachableIn (· < p.depth) s → fp.view s ∈ expanded.map fp.view
+  /-- Every state reachable in fewer than `depth` transitions is expanded, up to `R`. -/
+  depth : ∀ {R : σ → σ → Prop}, sys.ViewWithin σₕ R →
+    ∀ s, sys.reachableIn (· < p.depth) s → ∃ r ∈ expanded, R s r
 
 /-- What is proved of the statistics `p` in every report of a search of `sys` to its `Monitor`. -/
 def ReportSound (σₕ : Type) [fp : StateFingerprint σ σₕ] (sys : System σ κ ν) (p : SearchStats κ) : Prop :=
@@ -27,13 +28,13 @@ def ReportSound (σₕ : Type) [fp : StateFingerprint σ σₕ] (sys : System σ
 
 /-- No state reachable in fewer than `depth` transitions has a violation. -/
 theorem ReportSound.violations_eq_nil {p : SearchStats κ} (h : ReportSound σₕ sys p)
-    (h_view : sys.ViewCongruent σₕ) :
+    (h_view : sys.ViewWithin σₕ R) :
     ∀ s, sys.reachableIn (· < p.depth) s → (sys.expand s).violations = [] := by
   intro s hs
   obtain ⟨expanded, pending, h⟩ := h
-  obtain ⟨r, hr, heq⟩ := List.mem_map.mp (h.depth h_view s hs)
+  obtain ⟨r, hr, h_rel⟩ := h.depth h_view s hs
   obtain ⟨_, ht, -, rfl⟩ := hs
-  exact (h_view _ r ht.reachable (h.reachable r (List.mem_append_left _ hr)) heq.symm).1 (h.closed r hr).1
+  exact h_view.viol ht.reachable (h.reachable r (List.mem_append_left _ hr)) h_rel (h.closed r hr).1
 
 /-- The statistics `p` of a search are sound at any moment, and at a normal end nothing is pending.
 `keys` are the fingerprints in its log, and `queue` those in its queue. -/
@@ -72,11 +73,10 @@ theorem StableClosed.stats_sound {pending : σₕ → Prop} {finished : Option (
         · obtain ⟨s, hs, rfl⟩ := List.mem_map.mp hx ; exact h_rest _ ((h_pending s).mp hs).2
       · obtain rfl := h_view hs ; exact (h_pending s).mpr ⟨hs, fun hP => hv (h_closed _ s hs hP).1⟩
     depth := by
-      rintro h_congr _ ⟨t, ht, hlt, rfl⟩
+      rintro R h_within _ ⟨t, ht, hlt, rfl⟩
       have h_closed' : ClosedOn sys rep dep (dep · < p.depth) := fun x s hs hd => h_closed x s hs (h_lt x hd)
-      obtain ⟨s, hs, hd⟩ := h_closed'.exists_rep h_log h_congr t ht (Nat.le_of_lt hlt)
-      have h_eq := h_view hs ; rw [← h_eq] at hs hd ⊢
-      exact List.mem_map_of_mem ((h_expanded s).mpr ⟨hs, h_lt _ (Nat.lt_of_le_of_lt hd hlt)⟩) }
+      obtain ⟨s, hs, hd, h_rel⟩ := h_closed'.exists_rep h_log h_within t ht (Nat.le_of_lt hlt)
+      exact ⟨s, (h_expanded s).mpr ⟨hs, h_lt _ (Nat.lt_of_le_of_lt hd hlt)⟩, h_rel⟩ }
   have h_nil (h_normal : finished = some .normal) : pending = [] :=
     List.eq_nil_iff_forall_not_mem.mpr fun s hs => ((h_pending s).mp hs).2 (h_all h_normal _)
   exact ⟨⟨_, _, h_sound⟩, fun h_normal => ⟨expanded, h_nil h_normal ▸ h_sound⟩⟩

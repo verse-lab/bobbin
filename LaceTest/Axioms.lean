@@ -51,7 +51,7 @@ def searchHAMT : IO { result : Result σ κ Nat ν // ResultSound sys result } :
 #guard_msgs in
 #print axioms ResultSound.violations_eq_nil
 
-/-- info: 'Lace.ReportSound.violations_eq_nil' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'Lace.ReportSound.violations_eq_nil' depends on axioms: [propext] -/
 #guard_msgs in
 #print axioms ReportSound.violations_eq_nil
 

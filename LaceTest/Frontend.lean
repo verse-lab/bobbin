@@ -1,4 +1,7 @@
+module
+
 import Lace
+meta import Lace
 
 /-! # Connecting a frontend to Lace
 

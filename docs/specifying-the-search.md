@@ -10,7 +10,14 @@ Lace proves statements about the `System` you supply. This page says what they a
 
 ## The condition on the fingerprint
 
-A search tells states apart by their fingerprints, and expands one state for each. So some statements need a condition, [`sys.ViewCongruent σₕ`](../Lace/Core/Completeness.lean), where `σₕ` is the type of the fingerprints: if two reachable states have the same fingerprint, then either both have a violation or neither has, and the fingerprints of their successors are the same. The labels of the transitions and the violations themselves can differ.
+A search tells states apart by their fingerprints, and expands one state for each. So some statements need a condition, [`sys.ViewWithin σₕ R`](../Lace/Core/Completeness.lean). Here `σₕ` is the type of the fingerprints, and `R` is a relation between states that you choose: `R s t` means that it is enough to expand `t` instead of `s`. The condition has four parts:
+
+- `of_view`: reachable states with the same fingerprint are related.
+- `trans`: `R` is transitive.
+- `viol`: if `s` and `t` are reachable and related, and `s` has a violation, then so does `t`.
+- `step`: if `s` and `t` are reachable and related, then every successor of `s` is related to a successor of `t`.
+
+The labels of the transitions and the violations themselves can differ.
 
 Below, `h_view` is a proof of this condition. It depends on the fingerprint:
 
@@ -18,8 +25,12 @@ Below, `h_view` is a proof of this condition. It depends on the fingerprint:
 | --- | --- |
 | The state itself | `.of_injectiveOn fun _ _ _ _ h => h` |
 | Injective on the reachable states | `.of_injectiveOn h_inj`, where `h_inj` says so |
-| The same for symmetric states | You show it for your system, as in [ViewCongruent.lean](../LaceTest/ViewCongruent.lean). |
+| The same only for symmetric states | You show it for your system, as in [Symmetry.lean](../LaceTest/Symmetry.lean). `R` says that the two states are symmetric. |
 | A hash | Usually there is none, since Lean knows nothing about `mixHash`. |
+
+In the first two rows, `R` says that the two states have the same fingerprint, and Lean fills it in. With this `R`, the condition is also called `sys.ViewCongruent σₕ`.
+
+It does no harm if some symmetric states keep different fingerprints, for example because you sort the processes by only a part of their state. The search then expands more states than it needs to, but what it proves about violations is the same.
 
 ## The result
 
@@ -58,7 +69,7 @@ It says that the search has seen two lists of reachable states, all with differe
 | --- | --- |
 | `distinctStates` | It is the number of states in both lists. |
 | `queue` | It is the number of states in `pending`, or smaller if one of these has a violation. |
-| `depth` | With `h_view`, every state reachable in fewer than `depth` transitions has the fingerprint of a state in `expanded`. |
+| `depth` | With `h_view`, every state reachable in fewer than `depth` transitions is related by `R` to a state in `expanded`. |
 | `statesFound`, `actionStats` | Nothing |
 
 So `sound.violations_eq_nil h_view` says that no state reachable in fewer than `stats.depth` transitions has a violation, even if you stop the search early. `searchTo` in [ReportedStats.lean](../LaceTest/ReportedStats.lean) uses this.
@@ -68,8 +79,11 @@ The same is proved of the `stats` in a normal result, where nothing is pending. 
 | Proof | What it says |
 | --- | --- |
 | `h.length_le` | There are at least `stats.distinctStates` reachable states. |
+| `h.exists_rep h_view` | Every reachable state is related by `R` to a state in `reps`. |
 | `h.mem_map_view_iff h_view` | `reps` have the fingerprints of all reachable states and no others. So `stats.distinctStates` is the number of these fingerprints. |
 | `h.mem_iff h_inj` | `reps` are exactly the reachable states. So `stats.distinctStates` is their number. |
+
+`h.mem_map_view_iff` needs the special case `sys.ViewCongruent σₕ`. [ViewCongruent.lean](../LaceTest/ViewCongruent.lean) has an example with symmetric states. If the condition only holds with another `R`, the number of states can depend on the order in which the search finds them, and so on the number of workers.
 
 ## Termination
 
@@ -85,4 +99,4 @@ The theorems for any monad hold with any `Monitor`. They do not say which result
 
 ## The definitions
 
-Apart from data types such as `System` and `Trace`, the statements use these definitions, about 40 lines in all: [`System.reachable`](../Lace/Core/System.lean), [`Trace.lastState`, `Trace.isValid`, `Trace.length`, `System.reachableIn`](../Lace/Core/Trace.lean), [`System.ViewCongruent`](../Lace/Core/Completeness.lean), [`Explored`](../Lace/Core/Explored.lean), [`SearchStats.Sound`, `ReportSound`](../Lace/Core/SearchStats.lean) and [`ResultSound`](../Lace/Core/Result.lean). Those about termination also use `System.HasFiniteReachableFingerprints`, `Result.isConclusive` and `bodyOf`, the body of a loop, from [Core/Termination.lean](../Lace/Core/Termination.lean).
+Apart from data types such as `System` and `Trace`, the statements use these definitions, about 45 lines in all: [`System.reachable`](../Lace/Core/System.lean), [`Trace.lastState`, `Trace.isValid`, `Trace.length`, `System.reachableIn`](../Lace/Core/Trace.lean), [`System.ViewWithin`, `System.ViewCongruent`](../Lace/Core/Completeness.lean), [`Explored`](../Lace/Core/Explored.lean), [`SearchStats.Sound`, `ReportSound`](../Lace/Core/SearchStats.lean) and [`ResultSound`](../Lace/Core/Result.lean). Those about termination also use `System.HasFiniteReachableFingerprints`, `Result.isConclusive` and `bodyOf`, the body of a loop, from [Core/Termination.lean](../Lace/Core/Termination.lean).

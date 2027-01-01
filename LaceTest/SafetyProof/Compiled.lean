@@ -1,4 +1,9 @@
-import LaceTest.SafetyProof.FilterLock
+module
+
+public import LaceTest.SafetyProof.FilterLock
+meta import LaceTest.SafetyProof.FilterLock
+
+public section
 
 /-! The search of `FilterLock.lean` as machine code. The lakefile makes that file a library with
 `precompileLibrary`, so Lean loads its machine code here. Without this setting the proof would still

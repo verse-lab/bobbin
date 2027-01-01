@@ -1,8 +1,12 @@
-import LaceTest.ModelCheckNormalResult
+module
+
+import all LaceTest.ModelCheckNormalResult
+import all Init.System.ST
+import all Init.Internal.Order.Basic
 
 /-! What it means that a search ends, in the three forms of `Lace.Termination`.
 
-This file is not a `module`, so that the part about `IO` can unfold what Lean does not expose of it. -/
+The counter proof unfolds `Exact.counter`. The `IO` proofs unfold `EST.bind` and `admissible`. -/
 
 open Lace ModelCheckNormalResult
 
