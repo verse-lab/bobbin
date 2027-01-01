@@ -6,10 +6,9 @@ public import Lean.Data.Json.FromToJson.Basic
 
 /-! # Sized queues
 
-The sequential search uses `SizedQueue` for its frontier, and a checked system can use it in its
-states. Compared with `Std.Queue`, it has a constant-time size, `BEq` and `Hashable` instances, and
-lemmas about its operations. The `simp` and `grind` lemmas are scoped: a proof that needs them should
-`open scoped SizedQueue`. -/
+A checked system can use `SizedQueue` in its states. Compared with `Std.Queue`, it has a constant-time
+size, `BEq` and `Hashable` instances, and lemmas about its operations. The `simp` and `grind` lemmas
+are scoped: a proof that needs them should `open scoped SizedQueue`. -/
 
 /-- A functional FIFO queue that keeps track of its size, so that `size` takes constant time. -/
 structure SizedQueue (α : Type) where
@@ -118,22 +117,20 @@ def enqueue {α} (q : SizedQueue α) (x : α) : SizedQueue α :=
 
 @[scoped grind]
 def dequeue? {α} (q : SizedQueue α) : Option (α × SizedQueue α) :=
-  let nq := norm q
+  let nq := norm q    -- the last use of `q`, or `norm` has to copy the list that it reverses
   match hf : nq.front with
   | []        => none
-  | x :: xs   => some (x, ⟨xs, nq.back, q.size - 1, by
+  | x :: xs   => some (x, ⟨xs, nq.back, nq.size - 1, by
       have h1 := nq.h_size
-      have h2 : nq.size = q.size := norm_size q
       simp only [hf, List.length_cons] at h1
       omega⟩)
 
 def dequeueD {α} [Inhabited α] (q : SizedQueue α) : α × SizedQueue α :=
-  let nq := norm q
+  let nq := norm q    -- the last use of `q`, or `norm` has to copy the list that it reverses
   match hf : nq.front with
   | []        => (default, nq)
-  | x :: xs   => (x, ⟨xs, nq.back, q.size - 1, by
+  | x :: xs   => (x, ⟨xs, nq.back, nq.size - 1, by
       have h1 := nq.h_size
-      have h2 : nq.size = q.size := norm_size q
       simp only [hf, List.length_cons] at h1
       omega⟩)
 
