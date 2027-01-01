@@ -86,7 +86,7 @@ theorem StableClosed.stats_sound {opts : SearchOptions} {pending : σₕ → Pro
         ClosedOn sys rep dep fun x => P x ∧ opts.atBound (dep x) = false :=
       h.extend sys (fun _ _ h => ⟨h, rfl⟩) fun _ _ hx hP => ⟨hx, hP.1, hP.2.symm⟩
     match finished with
-    | some (.foundViolation ..) => exact ⟨_, h.2, by grind [TerminationSound]⟩
+    | some (.foundViolation ..) => exact ⟨_, h.2.2, by grind [TerminationSound]⟩
     | some .normal => exact ⟨_, h.2, by grind⟩
     | none | some .cancelled => exact ⟨_, h_below h, by grind [SearchOptions.atBound_eq_false_iff]⟩
     | some (.reachedDepthBound _) =>

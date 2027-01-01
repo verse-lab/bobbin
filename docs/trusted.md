@@ -2,13 +2,9 @@
 
 ## Proved
 
-- **A reported violation is real.** It comes with an execution of your `System` from an initial state to a state that has it.
-- **The search misses nothing**, if the fingerprint satisfies [a condition](specifying-the-search.md#the-condition-on-the-fingerprint). If it explores everything and finds no violation, no reachable state has one. If it finds none up to a depth bound, no state within the bound has one; at the bound itself, this covers the violations that `System.checkAtBound` looks for, by default all. If it reports one, no execution with fewer transitions ends in a state with a violation.
-- **Three of the reported numbers are right**, also while the search still runs: the distinct states, the states in the queue, and the depth.
-- **The number of workers does not decide whether a search ends normally or at its depth bound**, if states with the same fingerprint behave alike ([`sys.ViewCongruent σₕ`](specifying-the-search.md#the-condition-on-the-fingerprint)).
-- **The search ends**, if the reachable states have finitely many fingerprints, or if it has a depth bound.
+Every reported violation comes with a valid trace from an initial state to one that has it, within the depth bound if there is one. The [proofs about results](specifying-the-search.md#the-result) say when the trace is a shortest one, which violations each result rules out, and when searches with different numbers of workers agree on the kind of result.
 
-[specifying-the-search.md](specifying-the-search.md) has the exact statements and says where you get the proofs.
+Lace also proves [properties of `distinctStates`, `queue` and `depth`](specifying-the-search.md#the-statistics) in every report, and [termination](specifying-the-search.md#termination) for searches with a depth bound or finitely many reachable fingerprints.
 
 This covers the sequential and the parallel search, with any number of workers and in whatever order they finish, any `MapShard` instance for the seen set, any `Monitor`, and any `MonadTaskSpawn` instance for starting the workers. The proofs use only Lean's standard axioms `propext`, `Classical.choice` and `Quot.sound` (see [Axioms.lean](../LaceTest/Axioms.lean)).
 

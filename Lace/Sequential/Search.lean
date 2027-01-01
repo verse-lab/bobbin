@@ -203,7 +203,7 @@ theorem SequentialSearchContext.bfsStep_preserves_invs
   fun_cases BaseSearchContext.processState fpSt (sys.visitAt opts depth curr) ctx
   · -- a violation ends the search, and all states less deep have left the queue
     refine ⟨rep, dep, hlog, ?_, ?_, hqn.2, ?_, by grind, ?_, fun _ => h_reached, ?_,
-      ⟨hqd.1, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) ?_⟩,
+      ⟨hqd.1, ⟨curr, hq.1, by simp [*]⟩, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) ?_⟩,
       ⟨curr, hq.1, sys.visit_violations_subset (atBound := opts.atBound depth) _ (by simp [*])⟩, by simp⟩
     all_goals simp only [SizedQueue.mem_toList, List.pairwise_cons, List.forall_mem_map]
     exacts [hq.2, hqd.2, hqs.2, by grind, by grind, by grind [SearchOptions.atBound_eq_false_iff]]

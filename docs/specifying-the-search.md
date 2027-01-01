@@ -48,7 +48,8 @@ findReachableThen (σₕ := σ) (ShardOf := HAMTMapShard σ) (monitor := {}) (op
 | --- | --- | --- |
 | `.foundViolation _ v t` | `sound.1` | `t` is an execution of `sys` from an initial state. |
 | | `sound.2.1` | `v` is a violation of its last state. |
-| | `sound.2.2 h_view` | No execution with fewer transitions ends in a state with a violation. |
+| | `sound.2.2.1 h_view` | No execution with fewer transitions ends in a state with a violation. |
+| | `sound.2.2.2` | `t` has no more transitions than the depth bound, if there is one. If it has exactly as many, `v` is one of the violations that `sys.checkAtBound` finds in its last state. |
 | `.normal stats` | `sound.violations_eq_nil h_view` | No reachable state has a violation. |
 | | `sound.1` | `stats.depth` is below the depth bound, if there is one. |
 | `.reachedDepthBound bound stats` | `sound.1 h_view` | `sys.checkAtBound` finds no violation in any state that is reachable in at most `bound` transitions. |
@@ -60,7 +61,13 @@ A search with a depth bound, such as `(opts := { maxDepth := some 10 })`, return
 
 For this result, `h_view` is a proof of `sys.ViewWithin σₕ R (sys.reachableIn (· ≤ bound))` in `sound.2.1`, and in `sound.1` of the same with `sys.checkAtBound` as another argument. `.of_injectiveOn` proves both. If `h` proves the condition for all reachable states, then `h.mono fun _ h => h.reachable` proves it for those within the bound.
 
-If `h` proves `sys.ViewCongruent σₕ`, two searches with the same options cannot end in different ways here, one with `.normal` and the other with `.reachedDepthBound`. For a `.normal` result, this is `sound.not_reachedDepthBound h`.
+Two searches of `sys` with the same options cannot end in different ways, unless one is cancelled. These theorems say what the proof `sound` of one result rules out for the other:
+
+| Result | Theorem | What it rules out |
+| --- | --- | --- |
+| `.normal` | `sound.normal_foundViolation_incompatible h_view` | `.foundViolation`, even with other options |
+| | `sound.normal_reachedDepthBound_incompatible h` | `.reachedDepthBound`. Here `h` has to prove `sys.ViewCongruent σₕ`. |
+| `.reachedDepthBound` | `sound.reachedDepthBound_foundViolation_incompatible h_view h_check` | `.foundViolation`. The arguments are those of `sound.2.1` and `sound.1`. |
 
 [use-case.md](use-case.md) shows how to turn a search into a theorem.
 

@@ -55,7 +55,8 @@ def findReachableThen {opts : SearchOptions} [monitor : Monitor κ m (ReportSoun
     have h_result : ResultSound sys result opts := by
       have h_stats := MapReduceSearchContextMain.stats_sound mctx.property
       obtain ⟨rep, dep, h⟩ := mctx.property
-      exact searchResult_sound sys _ _ _ h_log h_fin h.log_invs h.stable_closed h_stats
+      exact searchResult_sound sys _ _ _ h_log h_fin h.log_invs h.stable_closed
+        (fun bound hb => (h.dep_le_bound bound hb).1) h_stats
     monitor.onFinished fun _ => mctx.val.globalSeen.shards.val.toList.filterMap (MapShard.tableStats (α := σₕ))
     return (← keepingThen mctx (finish result h_result)).1
   | none => do
@@ -68,7 +69,8 @@ def findReachableThen {opts : SearchOptions} [monitor : Monitor κ m (ReportSoun
     have h_result : ResultSound sys result opts := by
       have h_stats := SequentialSearchContext.stats_sound sys sctx.property
       obtain ⟨rep, dep, h⟩ := sctx.property
-      exact searchResult_sound sys _ _ _ h_log h_fin h.log_invs h.stable_closed h_stats
+      exact searchResult_sound sys _ _ _ h_log h_fin h.log_invs h.stable_closed
+        (fun bound hb => (h.dep_le_bound bound hb).1) h_stats
     monitor.onFinished fun _ => [.ofHashMap sctx.val.log]
     return (← keepingThen sctx (finish result h_result)).1
 

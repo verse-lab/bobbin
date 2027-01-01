@@ -166,6 +166,30 @@ example : ¬ ResultSound (σₕ := Nat) (graph [0] (fun _ => []) []) (.reachedDe
   have : s = 0 := by cases h.reachable s hs <;> simp_all [graph]
   exact h_far 0 ⟨.init 0 0, rfl, by simp [Trace.length, h_depth], rfl⟩ (this ▸ rfl)
 
+/-- Two searches with the same options end in the same way and at the same depth, unless one is cancelled,
+whatever `checkAtBound` is. -/
+private theorem same_result_depth {sys : System Nat Unit String} {r r' : Result Nat Unit Nat String}
+    (h : ResultSound sys r opts) (h' : ResultSound sys r' opts) :
+    match r, r' with
+    | .cancelled, _ | _, .cancelled => True
+    | .foundViolation _ _ t, .foundViolation _ _ t' => t.length = t'.length
+    | .normal s, .normal s' => s.depth = s'.depth
+    | .reachedDepthBound n _, .reachedDepthBound n' _ => n = n'
+    | _, _ => False := by
+  have h_view {P check} : sys.ViewWithin Nat _ P check := .of_injectiveOn fun _ _ _ _ h => h
+  cases r <;> cases r' <;> try trivial
+  · exact Nat.le_antisymm (h.2.2.1 h_view _ h'.1 (List.ne_nil_of_mem h'.2.1))
+      (h'.2.2.1 h_view _ h.1 (List.ne_nil_of_mem h.2.1))
+  · exact h'.normal_foundViolation_incompatible h_view h
+  · exact h'.reachedDepthBound_foundViolation_incompatible h_view h_view h
+  · exact h.normal_foundViolation_incompatible h_view h'
+  · obtain ⟨-, _, h⟩ := h ; obtain ⟨-, _, h'⟩ := h'
+    exact Nat.le_antisymm (ReportSound.depth_le ⟨_, _, h⟩ h' h_view) (ReportSound.depth_le ⟨_, _, h'⟩ h h_view)
+  · exact h.normal_reachedDepthBound_incompatible h_view h'
+  · exact h.reachedDepthBound_foundViolation_incompatible h_view h_view h'
+  · exact h'.normal_reachedDepthBound_incompatible h_view h
+  · exact Option.some.inj (h.2.2.1.symm.trans h'.2.2.1)
+
 /-- This system has infinitely many states. Those above `99` are bad. -/
 def up : System Nat Unit String where
   initStates := [0]

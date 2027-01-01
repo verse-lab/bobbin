@@ -25,7 +25,7 @@ def search [BEq κ] [Hashable κ] [fp : StateFingerprint σ σₕ] (sys : System
         (sys.expand t'.lastState).violations ≠ [] → t.length ≤ t'.length }) :=
   findReachableThen (ShardOf := HAMTMapShard σₕ) (monitor := {}) (opts := {}) sys cfg fun
     | .normal stats, sound => return .inl ⟨stats.distinctStates, sound.violations_eq_nil h⟩
-    | .foundViolation _ _ t, sound => return .inr ⟨t, sound.2.2 h⟩
+    | .foundViolation _ _ t, sound => return .inr ⟨t, sound.2.2.1 h⟩
     | .cancelled, _ | .reachedDepthBound .., _ => throw (IO.userError "the search did not finish")
 
 /-! ### Traces of different lengths -/

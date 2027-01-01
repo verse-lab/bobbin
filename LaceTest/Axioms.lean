@@ -51,9 +51,17 @@ def searchHAMT : IO { result : Result σ κ Nat ν // ResultSound sys result } :
 #guard_msgs in
 #print axioms ResultSound.violations_eq_nil
 
-/-- info: 'Lace.ResultSound.not_reachedDepthBound' depends on axioms: [propext, Quot.sound] -/
+/-- info: 'Lace.ResultSound.normal_reachedDepthBound_incompatible' depends on axioms: [propext, Quot.sound] -/
 #guard_msgs in
-#print axioms ResultSound.not_reachedDepthBound
+#print axioms ResultSound.normal_reachedDepthBound_incompatible
+
+/-- info: 'Lace.ResultSound.normal_foundViolation_incompatible' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs in
+#print axioms ResultSound.normal_foundViolation_incompatible
+
+/-- info: 'Lace.ResultSound.reachedDepthBound_foundViolation_incompatible' depends on axioms: [propext] -/
+#guard_msgs in
+#print axioms ResultSound.reachedDepthBound_foundViolation_incompatible
 
 /-- info: 'Lace.ReportSound.violations_eq_nil' depends on axioms: [propext] -/
 #guard_msgs in

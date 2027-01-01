@@ -43,7 +43,7 @@ The search tells states apart by their fingerprints. The example uses the states
 | --- | --- | --- |
 | `σₕ` | `σ` | `Nat`, or `UInt64`, which takes more memory |
 | What it needs | `DecidableEq σ`, `Hashable σ`, and `instance : StateView σ σ := ⟨id⟩` | `Hashable σ` |
-| What a search without violations proves | No reachable state has a violation. | The same, unless two reachable states have the same hash. Say so in your report. |
+| What a `normal` result proves | No reachable state has a violation. | The same, unless two reachable states have the same hash. Say so in your report. |
 | What it stores for each state | The state | A number |
 
 A reported violation is real in both cases, and its trace is a shortest one unless two reachable states have the same hash. If the hash behaves like a random function, the chance that any two of a hundred million states share one is about 1 in 2000. A hash that ignores part of the state makes the search skip states. [about-fingerprint.md](about-fingerprint.md) says which hashes are bad, how to find out, and what to do.
@@ -53,11 +53,12 @@ If `σ` is `Nat` itself, then `σₕ := Nat` selects the hash. Add `(fp := .mk)`
 ## What Lace does not do
 
 - **Liveness and fairness.** Lace checks states, not infinite executions. [Lasso](https://github.com/verse-lab/Lasso), a verified LTL model checker in Lean, checks those.
-- **Bounds.** The search may never end if infinitely many states are reachable. Bound the model with a state constraint, or the search with `(opts := { maxDepth := some n })`. It then does not go on from the states that take `n` steps to reach, and ends with `reachedDepthBound` if it has got that far. In those states it looks for all violations, unless you choose some of them with `System.checkAtBound`. TLC, for example, looks for broken invariants there, but not for deadlocks.
-- **Reductions.** Lace does not look for symmetric states, but you can give them the same fingerprint, for example by sorting identical processes. The guarantee then takes a proof that symmetric states behave alike, as in [LaceTest/Symmetry.lean](../LaceTest/Symmetry.lean). It does no harm if some of them keep different fingerprints, except that the search takes longer. If `expand` leaves out states instead, the guarantee covers only what is left. That nothing is lost is for you to prove.
+- **Bounds.** Bound the model with a state constraint, or [limit the search](what-to-expect.md#what-you-can-set) with `(opts := { maxDepth := some n })`. Use `System.checkAtBound` to choose which violations to check at depth `n`.
+- **Reductions.** Give symmetric states the same fingerprint, for example by sorting identical processes. [LaceTest/Symmetry.lean](../LaceTest/Symmetry.lean) shows how to prove [the condition on the fingerprint](specifying-the-search.md#the-condition-on-the-fingerprint). If `expand` leaves out states instead, you have to show that this preserves the property you are checking.
 
 ## See also
 
+- [what-to-expect.md](what-to-expect.md) says how a search behaves, what its numbers mean, and what you can set.
 - [performance-hints.md](performance-hints.md) says how to make a search faster. The first hint matters most: compile the search.
 - [about-fingerprint.md](about-fingerprint.md) says when states collide, which makes a search slow or lets it miss states.
 - [specifying-the-search.md](specifying-the-search.md) says exactly what Lace proves and where you get the proofs.

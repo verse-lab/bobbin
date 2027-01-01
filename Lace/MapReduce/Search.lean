@@ -279,7 +279,7 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
   replace h_closed := h_closed.extend sys (P' := fun x => (∀ item ∈ pfx, item.fingerprint ≠ x) ∧
     ¬ ∃ item ∈ mctx.tovisit, item.fingerprint = x) (opts' := opts) hmono fun x s hs hx =>
       ⟨h_old x s hs hx.1, hx.2, rfl⟩
-  dsimp only ; rcases h_violation with h_fin | ⟨P, hP, src, v, h_src, h_fin, -⟩ <;> rw [h_fin, h_completed]
+  dsimp only ; rcases h_violation with h_fin | ⟨P, hP, src, v, h_src, h_fin, hv⟩ <;> rw [h_fin, h_completed]
   · -- the round is complete, and has closed the old frontier too
     have h_unfinished : ∀ lctx ∈ workers, lctx.base.finished = none := by
       have h := h_finished.symm.trans h_fin
@@ -301,8 +301,8 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
       exact ⟨h1, (h_dep_le _ h1).1⟩
     · exact h_closed x s hs ⟨hx, h⟩
   · -- a worker has found a violation in the old frontier, and all states less deep were closed before
-    replace h_src := h_chunk P hP src h_src
-    refine ⟨(hmono _ _ (hctx.tovisit_rep src h_src)).2.trans (hctx.tovisit_dep src h_src),
+    replace h_src := h_chunk P hP src h_src ; obtain ⟨h_rep, h_dep⟩ := hmono _ _ (hctx.tovisit_rep src h_src)
+    refine ⟨h_dep.trans (hctx.tovisit_dep src h_src), ⟨_, h_rep, hv⟩,
       h_closed.extend sys (fun _ _ h => ⟨h, rfl⟩) fun y t hy hlt => ⟨hy, ⟨fun item hi heq => ?_,
         fun ⟨item, hi, heq⟩ => ?_⟩, (SearchOptions.atBound_eq_false_iff.mpr fun bound hb => ?_).symm⟩⟩
     · subst heq ; have := (hitems item hi).2 ; omega

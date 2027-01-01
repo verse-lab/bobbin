@@ -54,7 +54,7 @@ def decideSafeBelow (n : Nat) (h_inj : Lace.Function.InjectiveOn fp.view sys.rea
   | ⟨.foundViolation _ _ t, sound, _⟩ =>
       if h : t.length < n then .isFalse fun h' => List.not_mem_nil (h' _ ⟨t, sound.1, h, rfl⟩ ▸ sound.2.1)
       else .isTrue fun s ⟨t', ht', hlt, hs⟩ => Classical.byContradiction fun hv =>
-        h (Nat.lt_of_le_of_lt (sound.2.2 (.of_injectiveOn h_inj) t' ht' (hs ▸ hv)) hlt)
+        h (Nat.lt_of_le_of_lt (sound.2.2.1 (.of_injectiveOn h_inj) t' ht' (hs ▸ hv)) hlt)
 
 end Decide
 
