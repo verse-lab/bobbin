@@ -75,6 +75,9 @@ structure SequentialSearchContext.Invariants
   /-- What is deeper than the current frontier is still in the queue. -/
   deeper_queued : ∀ x, (rep x).isSome → sctx.base.currentFrontierDepth < dep x →
     ∃ item ∈ sctx.queue, item.fingerprint = x
+  /-- Some state is as deep as the current frontier. -/
+  depth_reached : sctx.base.currentFrontierDepth ≠ 0 →
+    ∃ x, (rep x).isSome ∧ dep x = sctx.base.currentFrontierDepth
   /-- The search does not go beyond the depth bound. -/
   dep_le_bound : ∀ bound, opts.maxDepth = some bound →
     sctx.base.currentFrontierDepth ≤ bound ∧ ∀ x, (rep x).isSome → dep x ≤ bound

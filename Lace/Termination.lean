@@ -42,9 +42,9 @@ include h_finite
 /-- In `Option`, the search with the default monitor always gets to `finish`, with a violation or with
 nothing left to explore, within the bound of `opts` if there is one. -/
 theorem findReachableThen_eq_finish
-    (finish : (result : Result σ κ σₕ ν) → ResultSound sys result → Option α) :
+    (finish : (result : Result σ κ σₕ ν) → ResultSound sys result opts → Option α) :
     ∃ result sound, result.isConclusive opts ∧
-      findReachableThen (ShardOf := ShardOf) (monitor := {}) sys parallelCfg finish opts = finish result sound := by
+      findReachableThen (ShardOf := ShardOf) (monitor := {}) sys parallelCfg finish = finish result sound := by
   have h_keeping {β : Type} {keep : β} {act : Option α} :
       ((keepingThen keep act).bind fun p => some p.1) = act := by unfold keepingThen ; cases act <;> rfl
   cases parallelCfg with
@@ -59,13 +59,13 @@ theorem findReachableThen_eq_finish
 /-- The search has the same value whatever order `partial_fixpoint` works with, while the value of a loop
 that never ends depends on it. This says nothing about a monad with only one such order, as `Option`. -/
 theorem findReachableThen_order_irrel
-    (finish : (result : Result σ κ σₕ ν) → ResultSound sys result → m α)
+    (finish : (result : Result σ κ σₕ ν) → ResultSound sys result opts → m α)
     (o₁ o₂ : ∀ α, Lean.Order.CCPO (m α))
     (h₁ : @Lean.Order.MonoBind m _ fun α => (o₁ α).toPartialOrder)
     (h₂ : @Lean.Order.MonoBind m _ fun α => (o₂ α).toPartialOrder)
     [monitor : Monitor κ m (ReportSound σₕ sys opts)] :
-    @findReachableThen _ _ _ _ _ m _ _ o₁ h₁ _ _ sys fp ShardOf _ _ parallelCfg finish opts monitor =
-      @findReachableThen _ _ _ _ _ m _ _ o₂ h₂ _ _ sys fp ShardOf _ _ parallelCfg finish opts monitor := by
+    @findReachableThen _ _ _ _ _ m _ _ o₁ h₁ _ _ sys fp ShardOf _ _ parallelCfg opts monitor finish =
+      @findReachableThen _ _ _ _ _ m _ _ o₂ h₂ _ _ sys fp ShardOf _ _ parallelCfg opts monitor finish := by
   unfold findReachableThen
   rw [breadthFirstSearchSequential_order_irrel (fp := fp) h_finite o₁ o₂ h₁ h₂]
   split

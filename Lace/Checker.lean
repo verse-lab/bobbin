@@ -43,8 +43,7 @@ map type of the shards of the parallel search's seen set, which also holds its l
 In the monad `Option` the search is a pure function, whose value is `none` if it never ends. It
 should not be a constant of a compiled program, which would compute it before `main`, on one
 thread. -/
-def findReachableThen (finish : (result : Result σ κ σₕ ν) → ResultSound sys result → m α)
-    (opts : SearchOptions) [monitor : Monitor κ m (ReportSound σₕ sys opts)] : m α := do
+def findReachableThen {opts : SearchOptions} [monitor : Monitor κ m (ReportSound σₕ sys opts)] (finish : (result : Result σ κ σₕ ν) → ResultSound sys result opts → m α) : m α := do
   match parallelCfg with
   | some cfg => do
     let ⟨mctx, h_fin⟩ ← breadthFirstSearchParallel (σₕ := σₕ) (Shard := ShardOf (LogEntry σₕ)) sys cfg opts
@@ -53,7 +52,7 @@ def findReachableThen (finish : (result : Result σ κ σₕ ν) → ResultSound
       obtain ⟨rep, dep, h⟩ := mctx.property
       exact ⟨rep, dep, h.log_invs, h.termination_sound⟩
     let result := searchResult sys mctx.val.base mctx.val.globalSeen.get? mctx.val.stats h_log h_fin
-    have h_result : ResultSound sys result := by
+    have h_result : ResultSound sys result opts := by
       have h_stats := MapReduceSearchContextMain.stats_sound mctx.property
       obtain ⟨rep, dep, h⟩ := mctx.property
       exact searchResult_sound sys _ _ _ h_log h_fin h.log_invs h.stable_closed h_stats
@@ -66,7 +65,7 @@ def findReachableThen (finish : (result : Result σ κ σₕ ν) → ResultSound
       obtain ⟨rep, dep, h⟩ := sctx.property
       exact ⟨rep, dep, h.log_invs, h.termination_sound⟩
     let result := searchResult sys sctx.val.base (logLookup sctx.val.log) sctx.val.stats h_log h_fin
-    have h_result : ResultSound sys result := by
+    have h_result : ResultSound sys result opts := by
       have h_stats := SequentialSearchContext.stats_sound sys sctx.property
       obtain ⟨rep, dep, h⟩ := sctx.property
       exact searchResult_sound sys _ _ _ h_log h_fin h.log_invs h.stable_closed h_stats

@@ -27,27 +27,37 @@ no shorter trace to a violation. For what a normal result means, see `ResultSoun
 and the theorems about `Explored`. A search that has reached its depth bound rules out what
 `System.checkAtBound` finds at the states within the bound, by default all violations, and all violations
 at those below the bound. For this the condition only has to hold within the bound. Its statistics are
-sound as in a report, and its queue is empty. -/
-@[expose] def ResultSound [fp : StateFingerprint σ σₕ] : Result σ κ σₕ ν → Prop
+sound as in a report, and its queue is empty. `opts` are the options of the search. -/
+@[expose] def ResultSound [fp : StateFingerprint σ σₕ] (result : Result σ κ σₕ ν) (opts : SearchOptions := {}) : Prop :=
+  match result with
   | .foundViolation _ v t =>
     t.isValid sys ∧ v ∈ (sys.expand t.lastState).violations ∧
     (∀ {R : σ → σ → Prop}, sys.ViewWithin σₕ R → ∀ t' : Trace σ κ,
       t'.isValid sys → (sys.expand t'.lastState).violations ≠ [] → t.length ≤ t'.length)
-  | .normal stats => ∃ reps : List σ, stats.Sound σₕ sys reps
+  | .normal stats => opts.atBound stats.depth = false ∧ ∃ reps : List σ, stats.Sound σₕ sys reps
   | .reachedDepthBound bound stats =>
     (∀ {R : σ → σ → Prop}, sys.ViewWithin σₕ R (sys.reachableIn (· ≤ bound)) sys.checkAtBound →
       ∀ s, sys.reachableIn (· ≤ bound) s → sys.checkAtBound s = []) ∧
     (∀ {R : σ → σ → Prop}, sys.ViewWithin σₕ R (sys.reachableIn (· ≤ bound)) →
       ∀ s, sys.reachableIn (· < bound) s → (sys.expand s).violations = []) ∧
-    stats.depth = bound ∧ stats.queue = 0 ∧ ReportSound σₕ sys { maxDepth := some bound } stats
+    opts.maxDepth = some bound ∧ stats.depth = bound ∧ stats.queue = 0 ∧ ReportSound σₕ sys opts stats
   | .cancelled => True
 
 variable {sys} in
 /-- A normal result rules out violations at all reachable states. -/
-theorem ResultSound.violations_eq_nil [fp : StateFingerprint σ σₕ] {stats : SearchStats κ}
-    {R : σ → σ → Prop} (h : ResultSound (σₕ := σₕ) sys (.normal stats)) (h_view : sys.ViewWithin σₕ R) :
+theorem ResultSound.violations_eq_nil [fp : StateFingerprint σ σₕ] {opts : SearchOptions} {stats : SearchStats κ}
+    {R : σ → σ → Prop} (h : ResultSound (σₕ := σₕ) sys (.normal stats) opts) (h_view : sys.ViewWithin σₕ R) :
     ∀ s, sys.reachable s → (sys.expand s).violations = [] :=
-  let ⟨_, h⟩ := h ; h.violations_eq_nil h_view
+  let ⟨_, _, h⟩ := h ; h.violations_eq_nil h_view
+
+variable {sys} in
+/-- If a search ends normally, no search with the same options ends at the depth bound. -/
+theorem ResultSound.not_reachedDepthBound [fp : StateFingerprint σ σₕ] {opts : SearchOptions} {bound : Nat}
+    {stats stats' : SearchStats κ} (h : ResultSound (σₕ := σₕ) sys (.normal stats) opts)
+    (h_view : sys.ViewCongruent σₕ) : ¬ ResultSound (σₕ := σₕ) sys (.reachedDepthBound bound stats') opts := by
+  obtain ⟨h_below, _, h⟩ := h
+  rintro ⟨-, -, h_bound, rfl, -, h'⟩
+  exact Nat.not_lt_of_le (h'.depth_le h h_view) (SearchOptions.atBound_eq_false_iff.mp h_below _ h_bound)
 
 /-- The result of a finished search, with a trace for a violation, recovered in `sys` from the
 search's log `look`: for some representatives, the log is sound, and so is the reason that `ctx`
@@ -77,9 +87,10 @@ theorem searchResult_sound [fp : StateFingerprint σ σₕ]
   (h_fin : ctx.finished.isSome)
   {opts : SearchOptions} {rep : σₕ → Option σ} {dep : σₕ → Nat} {pending : σₕ → Prop} {d : Nat}
   (h_log : LogInvariants sys look rep dep) (h_closed : StableClosed sys opts rep dep pending d ctx.finished)
-  (h_stats : ReportSound σₕ sys opts stats ∧ (ctx.finished = some .normal → ∃ reps, stats.Sound σₕ sys reps) ∧
+  (h_stats : ReportSound σₕ sys opts stats ∧
+    (ctx.finished = some .normal → opts.atBound stats.depth = false ∧ ∃ reps, stats.Sound σₕ sys reps) ∧
     ∀ bound, ctx.finished = some (.reachedDepthBound bound) → stats.depth = bound ∧ stats.queue = 0) :
-  ResultSound sys (searchResult sys ctx look stats h h_fin) := by
+  ResultSound sys (searchResult sys ctx look stats h h_fin) opts := by
   unfold searchResult ; split
   · rename_i x v hf
     rw [hf] at h_closed ; obtain ⟨rfl, h_closed⟩ := h_closed
@@ -95,7 +106,7 @@ theorem searchResult_sound [fp : StateFingerprint σ σₕ]
     obtain ⟨h_report, -, h_stats⟩ := h_stats ; obtain ⟨h_depth, h_queue⟩ := h_stats bound hf
     exact ⟨fun h_view => h_below.check_eq_nil h_log h_view fun x s hs =>
       sys.checkAtBound_eq_nil_of_visit (h_closed x s hs trivial).1, h_below.violations_eq_nil h_log,
-      h_depth, h_queue, by cases opts ; cases h_bound ; exact h_report⟩
+      h_bound, h_depth, h_queue, h_report⟩
   · trivial
   · rename_i hf ; exact h_stats.2.1 hf
   · rename_i h_none

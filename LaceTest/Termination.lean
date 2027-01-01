@@ -20,7 +20,7 @@ variable {σ κ σₕ ν : Type} {T : Type → Type} [LabelTable κ T] [fp : Sta
   (sys : System σ κ ν) (cfg : Option ParallelConfig) {opts : SearchOptions}
   (h_finite : sys.HasFiniteReachableFingerprints σₕ opts)
 
-def search (opts : SearchOptions) : Option { result : Result σ κ σₕ ν // ResultSound sys result } :=
+def search (opts : SearchOptions) : Option { result : Result σ κ σₕ ν // ResultSound sys result opts } :=
   findReachableThen (ShardOf := HAMTMapShard σₕ) (monitor := {}) (opts := opts) sys cfg
     fun result sound => some ⟨result, sound⟩
 
@@ -29,7 +29,7 @@ theorem search_ends : ∃ r, search (fp := fp) sys cfg opts = some r ∧ r.val.i
   let ⟨_, _, h, h_eq⟩ := findReachableThen_eq_finish sys cfg h_finite _
   ⟨_, h_eq, h⟩
 
-def run : { result : Result σ κ σₕ ν // ResultSound sys result ∧ result.isConclusive opts } :=
+def run : { result : Result σ κ σₕ ν // ResultSound sys result opts ∧ result.isConclusive opts } :=
   match h : search (fp := fp) sys cfg opts with
   | some r => ⟨r.val, r.property, by
       obtain ⟨_, h', h_concl⟩ := search_ends sys cfg h_finite ; cases h.symm.trans h' ; exact h_concl⟩
@@ -155,7 +155,7 @@ example {σ : Type} [Hashable σ] (sys : System σ Unit String) (cfg : Option Pa
     (finish : (result : Result σ Unit UInt64 String) → ResultSound sys result → IO Unit)
     (e : IO.Error) :
     @findReachableThen _ _ _ _ _ IO _ _ (orderWith e) (orderWith_mono e) _ _ sys _
-      (TreeMapShard UInt64) _ _ cfg finish {} _ =
+      (TreeMapShard UInt64) _ _ cfg {} _ finish =
       findReachableThen (ShardOf := TreeMapShard UInt64) (opts := {}) sys cfg finish :=
   findReachableThen_order_irrel sys cfg (StateFingerprint.ofHash_finite sys) finish ..
 

@@ -49,7 +49,7 @@ theorem Safe.of_normal {sys : System Count Unit String} {stats : SearchStats Uni
     (sound : ResultSound (fp := fingerprint) sys (.normal stats)) : Safe sys stats.distinctStates := by
   have h_inj : Lace.Function.InjectiveOn fingerprint.view sys.reachable := fun _ _ _ _ h => h
   refine ⟨?_, sound.violations_eq_nil (.of_injectiveOn h_inj)⟩
-  obtain ⟨states, h⟩ := sound
+  obtain ⟨-, states, h⟩ := sound
   exact ⟨states, by simpa using h.nodup, h.distinctStates.symm, fun _ => h.mem_iff h_inj⟩
 
 /-- Search `sys`, and return what a normal result proves, or else the state with a violation. -/
@@ -118,7 +118,7 @@ example : ¬ ∀ s, sys.reachable s → (sys.expand s).violations = [] :=
 
 -- The number is too small, as `sys` has 3 states. It is never too large, whatever the view.
 example (h : ResultSound (σₕ := Bool) sys (.normal stats)) : stats.distinctStates ≤ 3 := by
-  obtain ⟨_, h⟩ := h
+  obtain ⟨-, _, h⟩ := h
   exact h.distinctStates ▸ h.length_le (all := [.initial, .good, .bad]) fun s _ => by cases s <;> simp
 
 end Collision

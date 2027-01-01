@@ -262,6 +262,10 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
     tovisit_len := h_tvl
     dep_le := fun x hx => Nat.le_trans (h_dep_le x hx).1 (Nat.le_of_eq h_depth.symm)
     deepest_tovisit := fun x hx hd => (h_dep_le x hx).2 (hd.trans h_depth)
+    depth_reached := fun _ => by
+      obtain ⟨item, hi⟩ := List.exists_mem_of_ne_nil _ (by simpa using h_nonempty)
+      have h := hmono _ _ (hctx.tovisit_rep item hi)
+      exact ⟨_, by simp [h.1], h.2.trans ((hctx.tovisit_dep item hi).trans h_completed.symm)⟩
     dep_le_bound := fun bound hb => h_completed.symm ▸ h_bound bound hb
     stable_closed := ?_
     termination_sound := by

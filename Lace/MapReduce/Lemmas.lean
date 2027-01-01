@@ -130,7 +130,8 @@ theorem MapReduceSearchContextMain.stats_sound [MapShard σₕ (LogEntry σₕ) 
     {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards}
     (h : ∃ rep dep, mctx.Invariants sys opts rep dep) :
     ReportSound σₕ sys opts mctx.stats ∧
-      (mctx.base.finished = some .normal → ∃ reps, mctx.stats.Sound σₕ sys reps []) ∧
+      (mctx.base.finished = some .normal →
+        opts.atBound mctx.stats.depth = false ∧ ∃ reps, mctx.stats.Sound σₕ sys reps) ∧
       ∀ bound, mctx.base.finished = some (.reachedDepthBound bound) →
         mctx.stats.depth = bound ∧ mctx.stats.queue = 0 := by
   obtain ⟨rep, dep, h⟩ := h
@@ -140,7 +141,7 @@ theorem MapReduceSearchContextMain.stats_sound [MapShard σₕ (LogEntry σₕ) 
   refine h.stable_closed.stats_sound h.termination_sound h.log_invs
     (fun _ => ShardedUSize.mem_toList.trans ShardedMapUSize.mem_iff_isSome_get?) ShardedUSize.nodup_toList
     ShardedUSize.length_toList (queue := mctx.tovisit.map (·.fingerprint)) ?_ h.tovisit_nodup ?_ ?_ ?_
-    h.dep_le_bound ?_
+    h.depth_reached h.dep_le_bound ?_
   · simp
   · simp [BaseSearchContext.stats, h.tovisit_len]
   · exact List.forall_mem_map.mpr fun item hi =>
@@ -158,7 +159,7 @@ theorem MapReduceSearchContextMain.bfs_completeness [MapShard σₕ (LogEntry σ
   ∀ s : σ, sys.reachable s → (fp.view s) ∈ mctx.globalSeen := by
   intro s hs ; obtain ⟨rep, dep, h⟩ := h
   have h_closed := h.stable_closed ; rw [h_explore_all] at h_closed
-  exact ShardedMapUSize.mem_iff_isSome_get?.mpr (h_closed.isSome_of_reachable h.log_invs h_view hs)
+  exact ShardedMapUSize.mem_iff_isSome_get?.mpr (h_closed.2.isSome_of_reachable h.log_invs h_view hs)
 
 /-- The invariants of a worker also hold for more visited items, provided that it has finished or that
 the new items are in transit. -/

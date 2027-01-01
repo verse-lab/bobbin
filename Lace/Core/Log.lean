@@ -100,12 +100,12 @@ def ClosedOn (rep : σₕ → Option σ) (dep : σₕ → Nat) (P : σₕ → Pr
       (rep (fp.view v)).isSome ∧ dep (fp.view v) ≤ dep x + 1
 
 /-- Which representatives are closed: all but the `pending` ones while the search runs or when it stops
-early, all after a normal end or at the depth bound, where nothing is pending any more, and those less
-deep than `d` after a violation at that depth. -/
+early, all after a normal end below the depth bound or at the bound, where nothing is pending any more,
+and those less deep than `d` after a violation at that depth. -/
 def StableClosed (opts : SearchOptions) (rep : σₕ → Option σ) (dep : σₕ → Nat) (pending : σₕ → Prop) (d : Nat) :
     Option (TerminationReason σₕ ν) → Prop
   | none | some .cancelled => ClosedOn sys rep dep (¬ pending ·) opts
-  | some .normal => ClosedOn sys rep dep fun _ => True
+  | some .normal => opts.atBound d = false ∧ ClosedOn sys rep dep fun _ => True
   | some (.reachedDepthBound bound) =>
     opts.maxDepth = some bound ∧ bound ≤ d ∧ (∀ x, ¬ pending x) ∧ ClosedOn sys rep dep (fun _ => True) opts
   | some (.foundViolation x _) => dep x = d ∧ ClosedOn sys rep dep (dep · < d)

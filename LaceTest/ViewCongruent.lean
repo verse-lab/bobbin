@@ -124,7 +124,7 @@ theorem explored : Explored (Fin 3 × Fin 3) (sys true) [(0, 0), (0, 1), (0, 2),
 
 -- So the number in a normal result is 5, whichever search it comes from.
 example (h : ResultSound (σₕ := Fin 3 × Fin 3) (sys true) (.normal stats)) : stats.distinctStates = 5 := by
-  obtain ⟨_, h⟩ := h
+  obtain ⟨-, _, h⟩ := h
   exact h.distinctStates.trans (h.length_unique explored (congruent true))
 
 #eval do

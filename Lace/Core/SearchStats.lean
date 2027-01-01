@@ -24,6 +24,11 @@ structure SearchStats.Sound (σₕ : Type) [fp : StateFingerprint σ σₕ] (sys
   /-- Every state reachable in fewer than `depth` transitions is expanded, up to `R`. -/
   depth : ∀ {R : σ → σ → Prop}, sys.ViewWithin σₕ R →
     ∀ s, sys.reachableIn (· < p.depth) s → ∃ r ∈ expanded, R s r
+  /-- Every expanded state is reachable in at most `depth` transitions. -/
+  expanded_depth : ∀ s ∈ expanded, sys.reachableIn (· ≤ p.depth) s
+  /-- Unless `depth` is `0`, some state is that deep: no state reachable in fewer transitions has its fingerprint. -/
+  depth_reached : sys.ViewCongruent σₕ → p.depth ≠ 0 →
+    ∃ s ∈ expanded ++ pending, ∀ t, sys.reachableIn (· < p.depth) t → fp.view t ≠ fp.view s
   /-- All these states are within the depth bound, if there is one. -/
   within : ∀ bound, opts.maxDepth = some bound → ∀ s ∈ expanded ++ pending, sys.reachableIn (· ≤ bound) s
 
@@ -43,6 +48,17 @@ theorem ReportSound.violations_eq_nil {opts : SearchOptions} {p : SearchStats κ
   obtain ⟨_, ht, -, rfl⟩ := hs
   exact h_view.viol ht.reachable (h.reachable r (List.mem_append_left _ hr)) h_rel (h.closed r hr).1
 
+/-- No search gets deeper than one that has ended normally. -/
+theorem ReportSound.depth_le {opts : SearchOptions} {p p' : SearchStats κ} {reps : List σ}
+    (h : ReportSound σₕ sys opts p) (h' : p'.Sound σₕ sys reps) (h_view : sys.ViewCongruent σₕ) :
+    p.depth ≤ p'.depth := by
+  obtain ⟨_, _, h⟩ := h
+  refine Nat.le_of_not_lt fun hlt => ?_
+  obtain ⟨s, hs, h_ne⟩ := h.depth_reached h_view (Nat.ne_zero_of_lt hlt)
+  obtain ⟨r, hr, heq⟩ := h'.exists_rep h_view (h.reachable s hs)
+  obtain ⟨t, ht, hle, rfl⟩ := h'.expanded_depth r hr
+  exact h_ne _ ⟨t, ht, Nat.lt_of_le_of_lt hle hlt, rfl⟩ heq.symm
+
 /-- The statistics `p` of a search are sound at any moment. At a normal end nothing is pending, and at the
 depth bound the queue is empty. `keys` are the fingerprints in its log, and `queue` those in its queue. -/
 theorem StableClosed.stats_sound {opts : SearchOptions} {pending : σₕ → Prop}
@@ -54,9 +70,11 @@ theorem StableClosed.stats_sound {opts : SearchOptions} {pending : σₕ → Pro
     (h_queue : ∀ x, x ∈ queue ↔ pending x) (h_queue_nodup : queue.Nodup) (h_size : p.queue = queue.length)
     (h_queue_dep : ∀ x ∈ queue, (rep x).isSome ∧ p.depth ≤ dep x)
     (h_deeper : ∀ x, (rep x).isSome → p.depth < dep x → x ∈ queue)
+    (h_reached : p.depth ≠ 0 → ∃ x, (rep x).isSome ∧ dep x = p.depth)
     (h_bound : ∀ bound, opts.maxDepth = some bound → p.depth ≤ bound ∧ ∀ x, (rep x).isSome → dep x ≤ bound)
     (h_empty : finished = some .normal → queue = []) :
-    ReportSound σₕ sys opts p ∧ (finished = some .normal → ∃ reps, p.Sound σₕ sys reps) ∧
+    ReportSound σₕ sys opts p ∧
+      (finished = some .normal → opts.atBound p.depth = false ∧ ∃ reps, p.Sound σₕ sys reps) ∧
       ∀ bound, finished = some (.reachedDepthBound bound) → p.depth = bound ∧ p.queue = 0 := by
   -- the search has expanded all but the queue and what is at the depth bound, or all that is less deep
   -- than a violation
@@ -69,13 +87,14 @@ theorem StableClosed.stats_sound {opts : SearchOptions} {pending : σₕ → Pro
       h.extend sys (fun _ _ h => ⟨h, rfl⟩) fun _ _ hx hP => ⟨hx, hP.1, hP.2.symm⟩
     match finished with
     | some (.foundViolation ..) => exact ⟨_, h.2, by grind [TerminationSound]⟩
-    | some .normal => exact ⟨_, h, by grind⟩
+    | some .normal => exact ⟨_, h.2, by grind⟩
     | none | some .cancelled => exact ⟨_, h_below h, by grind [SearchOptions.atBound_eq_false_iff]⟩
     | some (.reachedDepthBound _) =>
       obtain ⟨_, _, _, h⟩ := h ; exact ⟨_, h_below h, by grind [SearchOptions.atBound_eq_false_iff]⟩
   obtain ⟨expanded, pending, h_explored, h_length, h_expanded, h_pending⟩ :=
     h_closed.exists_explored h_log h_keys_nodup h_keys
   have h_view {x s} (hs : rep x = some s) := h_log.rep_fp x s hs
+  have h_shallow : ClosedOn sys rep dep (dep · < p.depth) := fun x s hs hd => h_closed x s hs (h_lt x hd)
   have h_queue_le : queue.length ≤ (pending.map fp.view).length := by
     refine (List.subperm_of_subset h_queue_nodup fun x hx => ?_).length_le
     obtain ⟨s, hs⟩ := Option.isSome_iff_exists.mp (h_queue_dep x hx).1
@@ -95,16 +114,27 @@ theorem StableClosed.stats_sound {opts : SearchOptions} {pending : σₕ → Pro
       · obtain rfl := h_view hs ; exact (h_pending s).mpr ⟨hs, fun hP => hv (h_closed _ s hs hP).1⟩
     depth := by
       rintro R h_within _ ⟨t, ht, hlt, rfl⟩
-      have h_closed' : ClosedOn sys rep dep (dep · < p.depth) := fun x s hs hd => h_closed x s hs (h_lt x hd)
-      obtain ⟨s, hs, hd, h_rel⟩ := h_closed'.exists_rep h_log (h_within.mono fun _ h => h.reachable) t ht
+      obtain ⟨s, hs, hd, h_rel⟩ := h_shallow.exists_rep h_log (h_within.mono fun _ h => h.reachable) t ht
         (Nat.le_of_lt hlt)
       exact ⟨s, (h_expanded s).mpr ⟨hs, h_lt _ (Nat.lt_of_le_of_lt hd hlt)⟩, h_rel⟩
+    expanded_depth := fun s hs => by
+      obtain ⟨hs, hP⟩ := (h_expanded s).mp hs
+      exact h_log.rep_reachableIn _ hs
+        (Nat.le_of_not_lt fun hlt => h_mem _ (h_deeper _ (by simp [hs]) hlt) hP)
+    depth_reached := by
+      intro h_congr h_ne ; obtain ⟨x, hx, hd⟩ := h_reached h_ne
+      obtain ⟨s, hs⟩ := Option.isSome_iff_exists.mp hx ; obtain rfl := h_view hs
+      refine ⟨s, by rw [List.mem_append, h_expanded, h_pending, ← and_or_left] ; exact ⟨hs, Classical.em _⟩, ?_⟩
+      rintro _ ⟨t, ht, hlt, rfl⟩ heq
+      obtain ⟨r, -, hle, h_rel⟩ := h_shallow.exists_rep h_log (h_congr.mono fun _ h => h.reachable) t ht
+        (Nat.le_of_lt hlt)
+      rw [← h_rel, heq, hd] at hle ; exact Nat.not_lt_of_le hle hlt
     within := fun bound hb s hs => by
       rw [List.mem_append, h_expanded, h_pending, ← and_or_left] at hs
       exact h_log.rep_reachableIn _ hs.1 ((h_bound bound hb).2 _ (by simp [hs.1])) }
   have h_nil (h_normal : finished = some .normal) : pending = [] :=
     List.eq_nil_iff_forall_not_mem.mpr fun s hs => ((h_pending s).mp hs).2 (h_all h_normal _)
-  refine ⟨⟨_, _, h_sound⟩, fun h_normal => ⟨expanded, ?_⟩, fun bound hf => ?_⟩
+  refine ⟨⟨_, _, h_sound⟩, fun h_normal => ⟨by subst h_normal ; exact h.1, expanded, ?_⟩, fun bound hf => ?_⟩
   · obtain rfl := h_nil h_normal
     exact { h_sound with queue := .inl (by simp [h_size, h_empty h_normal]), within := nofun }
   · subst hf ; obtain ⟨hb, h_le, h_none, -⟩ := h

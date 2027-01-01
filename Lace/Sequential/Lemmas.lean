@@ -128,7 +128,8 @@ queue is empty. -/
 theorem SequentialSearchContext.stats_sound {sctx : SequentialSearchContext σ κ σₕ ν T}
     (h : ∃ rep dep, sctx.Invariants sys opts none rep dep) :
     ReportSound σₕ sys opts sctx.stats ∧
-      (sctx.base.finished = some .normal → ∃ reps, sctx.stats.Sound σₕ sys reps) ∧
+      (sctx.base.finished = some .normal →
+        opts.atBound sctx.stats.depth = false ∧ ∃ reps, sctx.stats.Sound σₕ sys reps) ∧
       ∀ bound, sctx.base.finished = some (.reachedDepthBound bound) →
         sctx.stats.depth = bound ∧ sctx.stats.queue = 0 := by
   obtain ⟨rep, dep, h⟩ := h
@@ -136,7 +137,7 @@ theorem SequentialSearchContext.stats_sound {sctx : SequentialSearchContext σ �
   refine h.stable_closed.stats_sound h.termination_sound h.log_invs
     (fun _ => Std.HashMap.mem_keys.trans Std.HashMap.mem_iff_isSome_getElem?) Std.HashMap.nodup_keys
     Std.HashMap.length_keys.symm (queue := sctx.queue.toList.map (·.fingerprint)) ?_ h.queue_nodup ?_ ?_ ?_
-    h.dep_le_bound ?_
+    h.depth_reached h.dep_le_bound ?_
   · simp [h_queue]
   · simp [SequentialSearchContext.stats, BaseSearchContext.stats, SizedQueue.toList, SizedQueue.h_size]
   · have h_sorted := (List.pairwise_cons.mp h.queue_sorted).1
@@ -156,6 +157,6 @@ theorem SequentialSearchContext.bfs_completeness
   ∀ s : σ, sys.reachable s → (fp.view s) ∈ sctx.log := by
   intro s hs ; obtain ⟨rep, dep, h⟩ := h
   have h_closed := h.stable_closed ; rw [h_explore_all] at h_closed
-  exact Std.HashMap.mem_iff_isSome_getElem?.mpr (h_closed.isSome_of_reachable h.log_invs h_view hs)
+  exact Std.HashMap.mem_iff_isSome_getElem?.mpr (h_closed.2.isSome_of_reachable h.log_invs h_view hs)
 
 end Lace

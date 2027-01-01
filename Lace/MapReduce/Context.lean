@@ -139,6 +139,9 @@ structure MapReduceSearchContextMain.Invariants [MapShard σₕ (LogEntry σₕ)
   /-- What is as deep as the frontier is on it. -/
   deepest_tovisit : ∀ x, (rep x).isSome → dep x = mctx.base.currentFrontierDepth →
     ∃ item ∈ mctx.tovisit, item.fingerprint = x
+  /-- Some state is as deep as the layer before the frontier. -/
+  depth_reached : mctx.base.completedDepth ≠ 0 →
+    ∃ x, (rep x).isSome ∧ dep x = mctx.base.completedDepth
   /-- The search does not go beyond the depth bound. -/
   dep_le_bound : ∀ bound, opts.maxDepth = some bound →
     mctx.base.completedDepth ≤ bound ∧ ∀ x, (rep x).isSome → dep x ≤ bound

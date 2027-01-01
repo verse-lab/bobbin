@@ -137,11 +137,11 @@ def reference (init : List Nat) (next : Nat → List Nat) (bad stuck : List Nat)
 /-! ### What the result proves -/
 
 /-- If the view merges nothing, `stats.distinctStates` is the number of states within the bound. -/
-example {sys : System Nat Unit String} (h : ResultSound (σₕ := Nat) sys (.reachedDepthBound bound stats)) :
+example {sys : System Nat Unit String} (h : ResultSound (σₕ := Nat) sys (.reachedDepthBound bound stats) opts) :
     ∃ states : List Nat, states.Nodup ∧ (∀ s, s ∈ states ↔ sys.reachableIn (· ≤ bound) s) ∧
       stats.distinctStates = states.length := by
-  obtain ⟨-, -, rfl, -, expanded, last, h⟩ := h
-  refine ⟨expanded ++ last, h.nodup, fun s => ⟨h.within _ rfl s, ?_⟩, by simp [h.distinctStates]⟩
+  obtain ⟨-, -, h_bound, rfl, -, expanded, last, h⟩ := h
+  refine ⟨expanded ++ last, h.nodup, fun s => ⟨h.within _ h_bound s, ?_⟩, by simp [h.distinctStates]⟩
   rintro ⟨t, ht, hlen, rfl⟩
   have h_mem (s : Nat) (hs : s ∈ (expanded ++ last).map id) : s ∈ expanded ++ last := by simpa using hs
   cases t with
@@ -149,6 +149,22 @@ example {sys : System Nat Unit String} (h : ResultSound (σₕ := Nat) sys (.rea
   | step pre i l v =>
     obtain ⟨_, hr, rfl⟩ := h.depth (.of_injectiveOn fun _ _ _ _ h => h) _ ⟨pre, ht.1, hlen, rfl⟩
     exact h_mem v ((h.closed _ hr).2 l v (List.mem_of_getElem? ht.2))
+
+/-- The depth of a normal result is then that of the farthest reachable state. -/
+example {sys : System Nat Unit String} (h : ResultSound (σₕ := Nat) sys (.normal stats) opts) :
+    (∀ s, sys.reachable s → sys.reachableIn (· ≤ stats.depth) s) ∧
+      (stats.depth ≠ 0 → ∃ s, sys.reachable s ∧ ¬ sys.reachableIn (· < stats.depth) s) := by
+  obtain ⟨-, _, h⟩ := h
+  refine ⟨fun s hs => h.expanded_depth s ((h.mem_iff fun _ _ _ _ h => h).mpr hs), fun h_ne => ?_⟩
+  obtain ⟨s, hs, h_far⟩ := h.depth_reached (.of_injectiveOn fun _ _ _ _ h => h) h_ne
+  exact ⟨s, h.reachable s hs, fun hs => h_far s hs rfl⟩
+
+/-- A search of a system with a single state never says that it has got to a deeper bound. -/
+example : ¬ ResultSound (σₕ := Nat) (graph [0] (fun _ => []) []) (.reachedDepthBound (n + 1) stats) opts := by
+  rintro ⟨-, -, -, h_depth, -, _, _, h⟩
+  obtain ⟨s, hs, h_far⟩ := h.depth_reached (.of_injectiveOn fun _ _ _ _ h => h) (by omega)
+  have : s = 0 := by cases h.reachable s hs <;> simp_all [graph]
+  exact h_far 0 ⟨.init 0 0, rfl, by simp [Trace.length, h_depth], rfl⟩ (this ▸ rfl)
 
 /-- This system has infinitely many states. Those above `99` are bad. -/
 def up : System Nat Unit String where
