@@ -11,10 +11,10 @@ namespace Lace
 variable {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
   {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat} {R : σ → σ → Prop}
 
+variable (σₕ sys) in
 /-- What a search has explored: one reachable state for each fingerprint it has seen. Those in `pending`
 are not expanded yet, and at a normal end there are none. -/
-structure Explored (σₕ : Type) [fp : StateFingerprint σ σₕ] (sys : System σ κ ν)
-    (expanded : List σ) (pending : List σ := []) : Prop where
+structure Explored (expanded : List σ) (pending : List σ := []) : Prop where
   distinct : ((expanded ++ pending).map fp.view).Nodup
   reachable : ∀ s ∈ expanded ++ pending, sys.reachable s
   init : ∀ s ∈ sys.initStates, fp.view s ∈ (expanded ++ pending).map fp.view

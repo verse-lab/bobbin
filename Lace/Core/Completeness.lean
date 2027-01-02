@@ -17,14 +17,14 @@ for every search. -/
 variable {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
   {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat} {R : σ → σ → Prop}
 
+variable (σₕ sys) in
 /-- States with the same fingerprint are related by `R`, and related states behave alike. Then a search
 that drops one of them misses nothing. For example, `R` can say that two states are the same up to the
 names of the processes.
 
 For a search with a depth bound, `P` can be the states within the bound instead of all reachable ones,
 and `check` can be `sys.checkAtBound` instead of the violations of `expand`. -/
-structure System.ViewWithin (σₕ : Type) [fp : StateFingerprint σ σₕ] (sys : System σ κ ν)
-    (R : σ → σ → Prop) (P : σ → Prop := sys.reachable)
+structure System.ViewWithin (R : σ → σ → Prop) (P : σ → Prop := sys.reachable)
     (check : σ → List ν := fun s => (sys.expand s).violations) : Prop where
   of_view : ∀ {s t}, P s → P t → fp.view s = fp.view t → R s t
   trans : ∀ {s t u}, R s t → R t u → R s u
@@ -32,9 +32,10 @@ structure System.ViewWithin (σₕ : Type) [fp : StateFingerprint σ σₕ] (sys
   step : ∀ {s t}, P s → P t → R s t → ∀ {l v}, (l, v) ∈ (sys.expand s).succs →
     ∃ l' v', (l', v') ∈ (sys.expand t).succs ∧ R v v'
 
+variable (σₕ sys) in
 /-- Reachable states with the same fingerprint agree on whether they have a violation, and on the
 fingerprints of their successors. Then all searches see the same fingerprints. -/
-abbrev System.ViewCongruent (σₕ : Type) [fp : StateFingerprint σ σₕ] (sys : System σ κ ν) : Prop :=
+abbrev System.ViewCongruent : Prop :=
   sys.ViewWithin σₕ fun s t => fp.view s = fp.view t
 
 /-- An injective fingerprint satisfies the condition: no two reachable states share one. -/

@@ -11,9 +11,10 @@ namespace Lace
 variable {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
   {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat} {R : σ → σ → Prop}
 
+variable (σₕ sys) in
 /-- What the statistics `p` say of a search that has explored `expanded` and `pending`. Nothing is
 proved of `statesFound` and `actionStats`. -/
-structure SearchStats.Sound (σₕ : Type) [fp : StateFingerprint σ σₕ] (sys : System σ κ ν) (p : SearchStats κ)
+structure SearchStats.Sound (p : SearchStats κ)
     (expanded : List σ) (pending : List σ := []) (opts : SearchOptions := {}) : Prop
     extends Explored σₕ sys expanded pending where
   distinctStates : p.distinctStates = expanded.length + pending.length
@@ -32,10 +33,10 @@ structure SearchStats.Sound (σₕ : Type) [fp : StateFingerprint σ σₕ] (sys
   /-- All these states are within the depth bound, if there is one. -/
   within : ∀ bound, opts.maxDepth = some bound → ∀ s ∈ expanded ++ pending, sys.reachableIn (· ≤ bound) s
 
+variable (σₕ sys) in
 /-- What is proved of the statistics `p` in every report of a search of `sys`
 with the options `opts` to its `Monitor`. -/
-def ReportSound (σₕ : Type) [fp : StateFingerprint σ σₕ] (sys : System σ κ ν) (opts : SearchOptions := {})
-    (p : SearchStats κ) : Prop :=
+def ReportSound (opts : SearchOptions := {}) (p : SearchStats κ) : Prop :=
   ∃ expanded pending : List σ, p.Sound σₕ sys expanded pending opts
 
 /-- No state reachable in fewer than `depth` transitions has a violation. -/

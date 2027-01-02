@@ -19,7 +19,7 @@ inductive Result (σ κ σₕ ν : Type) where
   | cancelled
 deriving Inhabited, Repr
 
-variable {σ κ σₕ ν : Type} (sys : System σ κ ν)
+variable {σ κ σₕ ν : Type} (sys : System σ κ ν) [fp : StateFingerprint σ σₕ]
 
 /-- A reported violation has a valid trace ending at a state with that violation. If the fingerprint
 satisfies `System.ViewWithin`, which it does if it is injective on the reachable states, there is
@@ -29,7 +29,7 @@ and the theorems about `Explored`. A search that has reached its depth bound rul
 `System.checkAtBound` finds at the states within the bound, by default all violations, and all violations
 at those below the bound. For this the condition only has to hold within the bound. Its statistics are
 sound as in a report, and its queue is empty. `opts` are the options of the search. -/
-@[expose] def ResultSound [fp : StateFingerprint σ σₕ] (result : Result σ κ σₕ ν) (opts : SearchOptions := {}) : Prop :=
+@[expose] def ResultSound (result : Result σ κ σₕ ν) (opts : SearchOptions := {}) : Prop :=
   match result with
   | .foundViolation _ v t =>
     t.isValid sys ∧ v ∈ (sys.expand t.lastState).violations ∧
@@ -48,7 +48,7 @@ sound as in a report, and its queue is empty. `opts` are the options of the sear
 
 variable {sys} in
 /-- A normal result rules out violations at all reachable states. -/
-theorem ResultSound.violations_eq_nil [fp : StateFingerprint σ σₕ] {opts : SearchOptions} {stats : SearchStats κ}
+theorem ResultSound.violations_eq_nil {opts : SearchOptions} {stats : SearchStats κ}
     {R : σ → σ → Prop} (h : ResultSound (σₕ := σₕ) sys (.normal stats) opts) (h_view : sys.ViewWithin σₕ R) :
     ∀ s, sys.reachable s → (sys.expand s).violations = [] :=
   let ⟨_, _, h⟩ := h ; h.violations_eq_nil h_view
@@ -56,7 +56,7 @@ theorem ResultSound.violations_eq_nil [fp : StateFingerprint σ σₕ] {opts : S
 /-- The result of a finished search, with a trace for a violation, recovered in `sys` from the
 search's log `look`, which is sound and has the fingerprint of the violation. The search has finished,
 so `ctx` records why. -/
-def searchResult [fp : StateFingerprint σ σₕ]
+def searchResult
   (ctx : BaseSearchContext σₕ ν) (look : LogLookup σₕ) (stats : SearchStats κ)
   (h : (∃ rep dep, LogInvariants sys look rep dep) ∧
     ∀ x v, ctx.finished = some (.foundViolation x v) → (look x).isSome)
@@ -73,7 +73,7 @@ def searchResult [fp : StateFingerprint σ σₕ]
 
 /-- The result of a finished search satisfies `ResultSound` given the log invariants, what the search
 has closed, and what is proved of its statistics. -/
-theorem searchResult_sound [fp : StateFingerprint σ σₕ]
+theorem searchResult_sound
   (ctx : BaseSearchContext σₕ ν) (look : LogLookup σₕ) (stats : SearchStats κ)
   (h : (∃ rep dep, LogInvariants sys look rep dep) ∧
     ∀ x v, ctx.finished = some (.foundViolation x v) → (look x).isSome)
@@ -115,7 +115,7 @@ The following theorems rule out specific pairs of outcomes for two searches of t
 
 variable {sys} in
 /-- A normal result and a depth-bound result are incompatible with the same search options. -/
-theorem ResultSound.normal_reachedDepthBound_incompatible [fp : StateFingerprint σ σₕ] {opts : SearchOptions} {bound : Nat}
+theorem ResultSound.normal_reachedDepthBound_incompatible {opts : SearchOptions} {bound : Nat}
     {stats stats' : SearchStats κ} (h_view : sys.ViewCongruent σₕ) :
     ResultSound (σₕ := σₕ) sys (.normal stats) opts →
     ResultSound (σₕ := σₕ) sys (.reachedDepthBound bound stats') opts → False := by
@@ -125,7 +125,7 @@ theorem ResultSound.normal_reachedDepthBound_incompatible [fp : StateFingerprint
 
 variable {sys} in
 /-- A normal result and a violation result are incompatible even with different search options. -/
-theorem ResultSound.normal_foundViolation_incompatible [fp : StateFingerprint σ σₕ] {opts opts' : SearchOptions} {x : σₕ} {v : ν}
+theorem ResultSound.normal_foundViolation_incompatible {opts opts' : SearchOptions} {x : σₕ} {v : ν}
     {t : Trace σ κ} {stats : SearchStats κ} {R : σ → σ → Prop} (h_view : sys.ViewWithin σₕ R) :
     ResultSound (σₕ := σₕ) sys (.normal stats) opts →
     ResultSound sys (.foundViolation x v t) opts' → False :=
@@ -133,7 +133,7 @@ theorem ResultSound.normal_foundViolation_incompatible [fp : StateFingerprint σ
 
 variable {sys} in
 /-- A depth-bound result and a violation result are incompatible with the same search options. -/
-theorem ResultSound.reachedDepthBound_foundViolation_incompatible [fp : StateFingerprint σ σₕ] {opts : SearchOptions}
+theorem ResultSound.reachedDepthBound_foundViolation_incompatible {opts : SearchOptions}
     {bound : Nat} {x : σₕ} {v : ν} {t : Trace σ κ} {stats : SearchStats κ} {R R' : σ → σ → Prop}
     (h_view : sys.ViewWithin σₕ R (sys.reachableIn (· ≤ bound)))
     (h_check : sys.ViewWithin σₕ R' (sys.reachableIn (· ≤ bound)) sys.checkAtBound) :

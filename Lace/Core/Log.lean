@@ -80,8 +80,9 @@ theorem update_step {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : 
   have hpx : p ≠ x := by grind
   constructor <;> (try unfold lookUpdate) <;> (try unfold repUpdate) <;> (try unfold depUpdate) <;> grind
 
+variable {sys} in
 /-- A log that satisfies the invariant is acyclic. -/
-theorem acyclic {sys : System σ κ ν} {look : LogLookup σₕ} {rep : σₕ → Option σ}
+theorem acyclic {look : LogLookup σₕ} {rep : σₕ → Option σ}
     {dep : σₕ → Nat} (h : LogInvariants sys look rep dep) : look.Acyclic :=
   ⟨dep, fun x p i hx => (h.step_ok x p i hx).1 ▸ Nat.lt_succ_self _⟩
 

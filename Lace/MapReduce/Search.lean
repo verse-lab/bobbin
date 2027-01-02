@@ -69,10 +69,13 @@ empty seen set, so that each kept item and the seen set share its entry. -/
     ⟨BaseSearchContext.initial len, LabelTable.replicate (κ := κ) 0, LabelTable.replicate (κ := κ) 0,
       0, [], ShardedUSize.empty⟩ [items]
 
+section Invariants
+
+variable {sys : System σ κ ν} {opts : SearchOptions}
+
 /-- Merging the initial items into an empty context puts one representative of each initial
 fingerprint on the frontier at depth zero. -/
 theorem MapReduceSearchContextMain.Invariants.of_mergeLayer_initialMapReduceQueueItems
-    {sys : System σ κ ν} {opts : SearchOptions}
     (m0 : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards)
     (h_tv : m0.tovisit = []) (h_len : m0.tovisitLen = 0)
     (h_gs : ∀ x, x ∉ m0.globalSeen) (h_fin : m0.base.finished = none) (h_depth : m0.base.currentFrontierDepth = 0) :
@@ -106,8 +109,8 @@ theorem MapReduceSearchContextMain.Invariants.of_mergeLayer_initialMapReduceQueu
   · intro x hx ; exact List.mem_map.mp ((h_seen x).mp (Option.isSome_of_isSome_bind hx))
   · intro x s hx hnp ; simp [Option.bind_eq_some_iff, h_content] at hx ; grind    -- all are still in the frontier
 
-theorem MapReduceSearchContextMain.initial_invs
-    (sys : System σ κ ν) {opts : SearchOptions} :
+variable (sys) in
+theorem MapReduceSearchContextMain.initial_invs :
     ∃ rep dep, (MapReduceSearchContextMain.initial (fp := fp) (Shard := Shard) (T := T)
       (numShards := numShards) sys.initStates).Invariants sys opts rep dep := by
   unfold MapReduceSearchContextMain.initial
@@ -118,7 +121,6 @@ theorem MapReduceSearchContextMain.initial_invs
 
 /-- The merge of a round finishes the search only with a violation of a state that a worker has processed. -/
 theorem MapReduceSearchContextMain.mergeWithLocalOnes_finished_violation
-  {sys : System σ κ ν}
   {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards}
   (h_not_finished : mctx.base.finished = none)
   {preds : List (MapReduceQueueItem σₕ σ κ → Prop)}
@@ -142,7 +144,6 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_finished_violation
 /-- Merging the workers' results preserves the main context's invariants. Each new representative
 comes from a transition of a state on the old frontier. -/
 theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
-  {sys : System σ κ ν} {opts : SearchOptions}
   {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards}
   (h_not_finished : mctx.base.finished = none) (h_nonempty : ¬ mctx.tovisit.isEmpty)
   (h_mctx : ∃ rep dep, mctx.Invariants sys opts rep dep)
@@ -307,7 +308,6 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
 
 /-- `mctx` marked as cancelled, unless it has finished already. -/
 def LawfulMapReduceSearchContextMain.setCancelled
-  {sys : System σ κ ν} {opts : SearchOptions}
   (mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := numShards) sys opts) :
   { mctx : LawfulMapReduceSearchContextMain (fp := fp) (Shard := Shard) (numShards := numShards) sys opts //
     mctx.val.base.finished.isSome } :=
@@ -315,6 +315,8 @@ def LawfulMapReduceSearchContextMain.setCancelled
   ⟨⟨{ mctx.val with base := { mctx.val.base with finished := some .cancelled } },
     mctx.property.imp fun _ h => h.imp fun _ h => h.setCancelled (by simpa using h_finished)⟩,
     rfl⟩
+
+end Invariants
 
 /-- The search loop of `breadthFirstSearchParallel`, from `mctx`. It returns only once the search
 has finished, so the context it returns records why. -/

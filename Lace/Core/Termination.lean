@@ -15,56 +15,61 @@ The proofs for both searches use the condition `System.HasFiniteReachableFingerp
 ends, the lemma `eq_repeat_of_decreasing`, which bounds the depth of a recursion, and the lemmas about the
 default monitor callbacks. -/
 
+variable {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν} {opts : SearchOptions}
+
 /-! ### How a search ends -/
 
 -- CHECK Might change `isConclusive`s into `Prop`
 
 /-- The search ended by itself: it found a violation, or had nothing left to explore, within the
 bound of `opts` if there is one. -/
-def TerminationReason.isConclusive {σₕ ν : Type} (opts : SearchOptions := {}) : TerminationReason σₕ ν → Bool
+def TerminationReason.isConclusive (opts : SearchOptions := {}) : TerminationReason σₕ ν → Bool
   | .normal | .foundViolation .. => true
   | .reachedDepthBound bound => opts.maxDepth == some bound
   | .cancelled => false
 
 /-- The result of a search that ended by itself: a violation, or nothing left to explore, within the
 bound of `opts` if there is one. -/
-def Result.isConclusive {σ κ σₕ ν : Type} (opts : SearchOptions := {}) : Result σ κ σₕ ν → Bool
+def Result.isConclusive (opts : SearchOptions := {}) : Result σ κ σₕ ν → Bool
   | .normal _ | .foundViolation .. => true
   | .reachedDepthBound bound _ => opts.maxDepth == some bound
   | .cancelled => false
 
-theorem SearchOptions.endReason_isConclusive {σₕ ν : Type} (opts : SearchOptions) (depth : Nat) :
+variable (opts) in
+theorem SearchOptions.endReason_isConclusive (depth : Nat) :
     (opts.endReason depth : TerminationReason σₕ ν).isConclusive opts := by
   unfold endReason TerminationReason.isConclusive ; grind
 
-theorem searchResult_isConclusive {σ κ σₕ ν : Type} (sys : System σ κ ν) [StateFingerprint σ σₕ]
-    {ctx : BaseSearchContext σₕ ν} {look : LogLookup σₕ} {stats : SearchStats κ} {h h_fin} {opts : SearchOptions}
+variable (sys) in
+theorem searchResult_isConclusive
+    {ctx : BaseSearchContext σₕ ν} {look : LogLookup σₕ} {stats : SearchStats κ} {h h_fin}
     (h_concl : ctx.finished.all (·.isConclusive opts)) :
     (searchResult sys ctx look stats h h_fin).isConclusive opts := by
   unfold searchResult ; split
   case h_5 hf => simp [hf] at h_fin
   all_goals simp_all [TerminationReason.isConclusive, Result.isConclusive]
 
-theorem isConclusive_of_foundViolation {σₕ ν : Type} {finished : Option (TerminationReason σₕ ν)}
-    {opts : SearchOptions}
+theorem isConclusive_of_foundViolation {finished : Option (TerminationReason σₕ ν)}
     (h : finished = none ∨ ∃ x v, finished = some (.foundViolation x v)) : finished.all (·.isConclusive opts) := by
   rcases h with rfl | ⟨_, _, rfl⟩ <;> rfl
 
+variable (sys opts) in
 /-- The states that a search with the options `opts` can see: the reachable ones, or with a depth bound
 those within it. -/
-def System.inSearchScope {σ κ ν : Type} (sys : System σ κ ν) (opts : SearchOptions) (s : σ) : Prop :=
+def System.inSearchScope (s : σ) : Prop :=
   match opts.maxDepth with
   | none => sys.reachable s
   | some bound => sys.reachableIn (· ≤ bound) s
 
+variable (σₕ sys) in
 /-- The fingerprints of all states that a search with the options `opts` can see are covered by a single
 finite list. With a depth bound, this always holds (`of_maxDepth`). -/
-def System.HasFiniteReachableFingerprints {σ κ ν : Type} (σₕ : Type) [fp : StateFingerprint σ σₕ]
-    (sys : System σ κ ν) (opts : SearchOptions := {}) : Prop :=
+def System.HasFiniteReachableFingerprints (opts : SearchOptions := {}) : Prop :=
   ∃ L : List σₕ, ∀ s, sys.inSearchScope opts s → fp.view s ∈ L
 
+variable (sys) in
 /-- Finitely many states are reachable in at most `n` transitions. -/
-theorem System.exists_list_reachableIn {σ κ ν : Type} (sys : System σ κ ν) (n : Nat) :
+theorem System.exists_list_reachableIn (n : Nat) :
     ∃ L : List σ, ∀ s, sys.reachableIn (· ≤ n) s → s ∈ L := by
   induction n with
   | zero => exact ⟨sys.initStates, fun | _, ⟨.init .., ht, _, rfl⟩ => List.mem_of_getElem? ht⟩
@@ -77,15 +82,13 @@ theorem System.exists_list_reachableIn {σ κ ν : Type} (sys : System σ κ ν)
         List.mem_map_of_mem (List.mem_of_getElem? ht.2)⟩)
 
 /-- With a depth bound, the condition holds for any system and any fingerprint. -/
-theorem System.HasFiniteReachableFingerprints.of_maxDepth {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ]
-    {sys : System σ κ ν} {opts : SearchOptions} {bound : Nat} (h : opts.maxDepth = some bound) :
+theorem System.HasFiniteReachableFingerprints.of_maxDepth {bound : Nat} (h : opts.maxDepth = some bound) :
     sys.HasFiniteReachableFingerprints σₕ opts := by
   obtain ⟨L, hL⟩ := sys.exists_list_reachableIn bound
   exact ⟨L.map fp.view, fun s hs => List.mem_map_of_mem (hL s (by simpa [inSearchScope, h] using hs))⟩
 
 /-- A list of distinct fingerprints in the log is bounded by any list covering the states in scope. -/
-theorem LogInvariants.length_le {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
-    {opts : SearchOptions} {look : LogLookup σₕ} {rep dep} (h : LogInvariants sys look rep dep)
+theorem LogInvariants.length_le {look : LogLookup σₕ} {rep dep} (h : LogInvariants sys look rep dep)
     (h_bound : ∀ bound, opts.maxDepth = some bound → ∀ x, (rep x).isSome → dep x ≤ bound)
     {xs L : List σₕ} (h_nodup : xs.Nodup) (h_seen : ∀ x ∈ xs, (look x).isSome)
     (hL : ∀ s, sys.inSearchScope opts s → fp.view s ∈ L) : xs.length ≤ L.length := by
@@ -124,7 +127,7 @@ read the clock. -/
 
 section DefaultMonitor
 
-variable {κ σₕ ν : Type} {T : Type → Type} [LabelTable κ T] {ctx : BaseSearchContext σₕ ν}
+variable {T : Type → Type} [LabelTable κ T] {ctx : BaseSearchContext σₕ ν}
   {stats : T ActionStat} {qSize distinct last interval : Nat} {Sound : SearchStats κ → Prop}
   {h : Sound (ctx.stats stats qSize distinct)}
 

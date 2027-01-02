@@ -8,13 +8,9 @@ public section
 namespace Lace
 
 variable {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
-  {Shard : Type} [Membership σₕ Shard] {numShards : PosUSize}
+  {Shard : Type} [Membership σₕ Shard] {numShards : PosUSize} (sys : System σ κ ν) {opts : SearchOptions}
 
 /-! ### Recording a layer in the log -/
-
-section Log
-
-variable (sys : System σ κ ν)
 
 /-- Recording a layer of fresh fingerprints at once, as the parallel search does: `items` have
 pairwise distinct fingerprints that the log does not know, each reached from a representative
@@ -72,8 +68,6 @@ theorem BaseSearchContext.merge_foldl_finished {P : Option (TerminationReason σ
     simp only [BaseSearchContext.merge]
     rcases h : acc.finished with _ | r <;> simp only [h, Option.none_or, Option.some_or] at h_acc ⊢ <;> assumption
 
-end Log
-
 /-! ### The invariants -/
 
 /-- Create an empty local context for the layer at `depth`. -/
@@ -83,13 +77,12 @@ end Log
      statesFound := 0 }, LabelTable.replicate (κ := κ) 0, Std.HashSet.emptyWithCapacity, []⟩
 
 theorem MapReduceSearchContextLocal.initial_invs
-  (sys : System σ κ ν)
   (globalSeen : MapReduceGlobalSeen σₕ Shard numShards) (depth : Nat) :
   (MapReduceSearchContextLocal.initial (fp := fp) depth).Invariants
     sys globalSeen none (fun _ => False) := by
   constructor <;> simp [MapReduceSearchContextLocal.initial]
 
-variable {sys : System σ κ ν} {opts : SearchOptions}
+variable {sys}
 
 theorem MapReduceSearchContextMain.Invariants.setExploredAll [MapShard σₕ (LogEntry σₕ) Shard]
   {mctx : MapReduceSearchContextMain σ κ σₕ ν T Shard numShards} {rep : σₕ → Option σ} {dep : σₕ → Nat}

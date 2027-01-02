@@ -210,11 +210,8 @@ theorem SequentialSearchContext.bfsStep_preserves_invs
     all_goals simp only [h_not_finished, SizedQueue.mem_toList, List.pairwise_cons, List.forall_mem_map]
     exacts [hq.2, hqd.2, hqs.2, by grind, by grind, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) (by grind)]
 
-end Invariants
-
 /-- `sctx` marked as cancelled, unless it has finished already. -/
 def LawfulSequentialSearchContext.setCancelled
-  {sys : System σ κ ν} {opts : SearchOptions}
   (sctx : LawfulSequentialSearchContext (fp := fp) sys opts) :
   { sctx : LawfulSequentialSearchContext (fp := fp) sys opts // sctx.val.base.finished.isSome } :=
   if h_finished : sctx.val.base.finished.isSome then ⟨sctx, h_finished⟩ else
@@ -222,6 +219,8 @@ def LawfulSequentialSearchContext.setCancelled
   ⟨⟨⟨{ ctx with finished := some .cancelled }, stats, log, sq⟩,
     h_sctx.imp fun _ h => h.imp fun _ h => h.setCancelled sys (by simpa using h_finished)⟩,
     rfl⟩
+
+end Invariants
 
 /-- The search loop of `breadthFirstSearchSequential`, from `sctx`. It returns only once the search
 has finished, so the context it returns records why. -/
