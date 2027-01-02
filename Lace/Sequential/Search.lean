@@ -6,52 +6,47 @@ public import Lace.Sequential.Lemmas
 public section
 
 namespace Lace
-open SizedQueue
 
 variable {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
 
 -- CHECK inline this later? seems a good target to inline
 /-- Process a single neighbor node during BFS traversal: the `idx`-th successor of the state with
-fingerprint `fpSt`, at depth `nextDepth`. If the neighbor has been seen, return the current
+fingerprint `fpSt`. If the neighbor has been seen, return the current
 context unchanged. Otherwise, add it to the log and enqueue it. -/
 -- @[inline, specialize]
 def SequentialSearchContext.tryExploreNeighbor
   (fpSt : σₕ)         -- fingerprint of state we're coming from (pre-state), for logging
-  (nextDepth : Nat)   -- depth of the current state + 1
   (idx : Nat)         -- position of the transition among the successors of the pre-state
   (sctx : SequentialSearchContext σ κ σₕ ν T)
   (label : κ)
   (succ : σ)
   : SequentialSearchContext σ κ σₕ ν T :=
-  let ⟨ctx, stats, log, sq⟩ := sctx
+  let ⟨ctx, stats, log, frontier, size, next⟩ := sctx
   let fingerprint := fp.view succ
   if log.contains fingerprint then
-    ⟨ctx, LabelTable.modify label (ActionStat.increment false) stats, log, sq⟩
+    ⟨ctx, LabelTable.modify label (ActionStat.increment false) stats, log, frontier, size, next⟩
   else
     ⟨ctx, LabelTable.modify label (ActionStat.increment true) stats,
-      log.insert fingerprint (.step fpSt idx), sq.enqueue ⟨fingerprint, succ, nextDepth⟩⟩
+      log.insert fingerprint (.step fpSt idx), frontier, size, next.push ⟨fingerprint, succ⟩⟩
 
 -- CHECK inline this later? seems a good target to inline
 -- @[inline, specialize]
 def SequentialSearchContext.processSuccessors
   (fpSt : σₕ)     -- fingerprint of curr
-  (depth : Nat)   -- depth of curr
   (start : Nat)     -- usually 0
   (successors : List (κ × σ))
   (sctx : SequentialSearchContext σ κ σₕ ν T) : SequentialSearchContext σ κ σₕ ν T :=
-  let nextDepth := depth + 1
   successors.foldlIdx (start := start) (init := sctx) fun i current_sctx (tr, postState) =>
-    SequentialSearchContext.tryExploreNeighbor fpSt nextDepth i current_sctx tr postState
+    SequentialSearchContext.tryExploreNeighbor fpSt i current_sctx tr postState
 
 def SequentialSearchContext.processState
   (fpSt : σₕ)
-  (depth : Nat)  -- depth of the current state
   (ex : Expansion κ σ ν)
   (sctx : SequentialSearchContext σ κ σₕ ν T)
   -- Depth tracking information computed by caller
   (newFrontierDepth : Nat) :
   SequentialSearchContext σ κ σₕ ν T :=
-  let ⟨ctx, stats, log, sq⟩ := sctx
+  let ⟨ctx, stats, log, frontier, size, next⟩ := sctx
   let (ctx', outcomesOpt) := ctx.processState fpSt ex
   match outcomesOpt with
   | none =>
@@ -59,7 +54,7 @@ def SequentialSearchContext.processState
     -- CHECK What does this update mean?
     ⟨{ ctx' with
       currentFrontierDepth := newFrontierDepth
-    }, stats, log, sq⟩
+    }, stats, log, frontier, size, next⟩
   | some successfulTransitions =>
     -- CHECK Is it useful/possible to remove the call to `successfulTransitions.length`?
     let newStatesFound := ctx'.statesFound + successfulTransitions.length
@@ -67,7 +62,7 @@ def SequentialSearchContext.processState
       currentFrontierDepth := newFrontierDepth
       statesFound := newStatesFound
     }
-    SequentialSearchContext.processSuccessors fpSt depth 0 successfulTransitions ⟨ctx'', stats, log, sq⟩
+    SequentialSearchContext.processSuccessors fpSt 0 successfulTransitions ⟨ctx'', stats, log, frontier, size, next⟩
 
 /-- Perform one step of BFS. -/
 -- @[inline, specialize]
@@ -75,29 +70,28 @@ def SequentialSearchContext.bfsStep
   (sys : System σ κ ν)
   (opts : SearchOptions)
   (sctx : SequentialSearchContext σ κ σₕ ν T) : SequentialSearchContext σ κ σₕ ν T :=
-  let ⟨ctx, stats, log, sq⟩ := sctx
-  match sq.dequeue? with
-  | none =>
+  let ⟨ctx, stats, log, frontier, size, next⟩ := sctx
+  -- Once the frontier is used up, the next layer starts
+  -- NOTE: The tuple is never allocated: in the IR, its components are the parameters of a join point.
+  let (frontier, size, next, depth) := match frontier with
+    | [] => (next.toList, next.size, #[], ctx.currentFrontierDepth + 1)
+    | _ => (frontier, size, next, ctx.currentFrontierDepth)
+  match frontier with
+  | [] =>
     -- Queue is empty: finished searching
-    ⟨{ ctx with finished := some (opts.endReason ctx.currentFrontierDepth) }, stats, log, sq⟩
-  | some (⟨fpSt, curr, depth⟩, q_tail) =>
-    -- Update the frontier depth when we move to a new frontier level
-    let newFrontierDepth :=
-      if depth > ctx.currentFrontierDepth then
-        depth  -- All states at previous depth are now fully explored
-      else
-        ctx.currentFrontierDepth
+    ⟨{ ctx with finished := some (opts.endReason ctx.currentFrontierDepth) }, stats, log, frontier, size, next⟩
+  | ⟨fpSt, curr⟩ :: frontier =>
     -- Process curr: add successors to seen, enqueue them, and dequeue curr
     -- processState handles the complete lifecycle of processing a state
-    SequentialSearchContext.processState fpSt depth (sys.visitAt opts newFrontierDepth curr)
-      ⟨ctx, stats, log, q_tail⟩ newFrontierDepth
+    SequentialSearchContext.processState fpSt (sys.visitAt opts depth curr)
+      ⟨ctx, stats, log, frontier, size - 1, next⟩ depth
 
 /-! ### The search invariants -/
 
 theorem SequentialSearchContext.processSuccessors_add_to_seen
   {sctx : SequentialSearchContext σ κ σₕ ν T}
-  {fpSt depth start succs} :
-  letI res := sctx.processSuccessors fpSt depth start succs
+  {fpSt start succs} :
+  letI res := sctx.processSuccessors fpSt start succs
   ∀ l v, (l, v) ∈ succs ∨ fp.view v ∈ sctx.log → (fp.view v) ∈ res.log := by
   unfold processSuccessors ; dsimp
   induction succs generalizing sctx start with
@@ -122,11 +116,11 @@ theorem SequentialSearchContext.processSuccessors_preserves_invs
   (hinv : sctx.Invariants sys opts (some fpSt) rep dep)
   (hrep : rep fpSt = some curr) (hdep : dep fpSt = depth)
   (h_no_violations : (sys.visitAt opts depth curr).violations = []) :
-  ∃ rep' dep', (sctx.processSuccessors fpSt depth 0
+  ∃ rep' dep', (sctx.processSuccessors fpSt 0
     (sys.visitAt opts depth curr).succs).Invariants sys opts none rep' dep' := by
   have h_seen := fun l v h => processSuccessors_add_to_seen (sctx := sctx) (fpSt := fpSt)
-    (depth := depth) (start := 0) (succs := (sys.visitAt opts depth curr).succs) l v (.inl h)
-  suffices h : letI res := sctx.processSuccessors fpSt depth 0 (sys.visitAt opts depth curr).succs
+    (start := 0) (succs := (sys.visitAt opts depth curr).succs) l v (.inl h)
+  suffices h : letI res := sctx.processSuccessors fpSt 0 (sys.visitAt opts depth curr).succs
       ∃ rep' dep', res.Invariants sys opts (some fpSt) rep' dep' ∧ res.base.finished = none ∧
         rep' fpSt = some curr ∧ dep' fpSt = depth ∧ res.base.currentFrontierDepth = depth by
     obtain ⟨rep', dep', hinv, hf, hrep, hdep, hd⟩ := h
@@ -143,9 +137,9 @@ theorem SequentialSearchContext.processSuccessors_preserves_invs
     dsimp [List.foldl]
     fun_cases tryExploreNeighbor
     · exact ih h_not_finished h_depth { hinv with } hrep hdep
-    · rename_i ctx stats log sq fingerprint hnotseen ; subst fingerprint
-      rcases hinv with ⟨hlog, hq, hqd, hqn, hqs, hle, hdq, -, hbd, hcl, -⟩
-      dsimp only at *
+    · rename_i ctx stats log frontier size next fingerprint hnotseen ; subst fingerprint
+      rcases hinv with ⟨hlog, hq, hsz, hfd, hnx, hqn, hle, hdq, -, hbd, hcl, -⟩
+      dsimp only [queue] at *
       simp at hnotseen
       obtain ⟨h_bound, hmem⟩ := sys.getElem?_visit_succs (List.mem_zipIdx_iff_getElem?.mp hmem)
       rw [SearchOptions.atBound_eq_false_iff] at h_bound
@@ -154,6 +148,8 @@ theorem SequentialSearchContext.processSuccessors_preserves_invs
       have hext : ∀ x s, rep x = some s → repUpdate rep (fp.view succ) succ x = some s ∧
           depUpdate dep (fp.view succ) (dep fpSt + 1) x = dep x := by
         unfold repUpdate depUpdate ; grind
+      have h_push {item} : item ∈ frontier ++ (next.push ⟨fp.view succ, succ⟩).toList ↔
+          item ∈ frontier ++ next.toList ∨ item = ⟨fp.view succ, succ⟩ := by simp [or_assoc]
       apply ih (rep := repUpdate rep (fp.view succ) succ)
         (dep := depUpdate dep (fp.view succ) (dep fpSt + 1)) h_not_finished h_depth
       on_goal 2=> exact (hext _ _ hrep).1
@@ -161,19 +157,23 @@ theorem SequentialSearchContext.processSuccessors_preserves_invs
       constructor
       · rw [logLookup_insert] ; apply hlog.update_step (l := label) <;> try trivial
         all_goals grind [List.mem_zipIdx_iff_getElem?]
-      · intro item hi ; rw [SizedQueue.mem_enqueue_iff] at hi ; unfold repUpdate ; grind
-      · intro item hi ; rw [SizedQueue.mem_enqueue_iff] at hi ; unfold depUpdate ; grind
-      · simpa [List.nodup_append, hqn, ← SizedQueue.mem_toList] using fun item hi =>
-          hnew _ (by simp [hq item hi])
-      · rw [SizedQueue.toList_enqueue, List.map_append, ← List.cons_append, List.pairwise_append]
-        simp [SizedQueue.mem_toList] at * ; grind
+      · intro item hi ; rw [queue, h_push] at hi ; unfold repUpdate ; grind
+      · exact hsz
+      · intro item hi ; rw [(hext _ _ (hq item (by simp [hi]))).2] ; exact hfd item hi
+      · intro item hi ; rcases Array.mem_push.mp hi with hi | rfl
+        · rw [(hext _ _ (hq item (by simp [hi]))).2] ; exact hnx item hi
+        · simp [depUpdate, hdep, h_depth]
+      · rw [queue, Array.toList_push, ← List.append_assoc, List.map_append, List.nodup_append]
+        refine ⟨hqn, by simp, fun x hx y hy => ?_⟩
+        obtain ⟨item, hi, rfl⟩ := List.mem_map.mp hx
+        rw [List.mem_singleton.mp hy] ; exact hnew _ (by simp [hq item hi])
       · unfold repUpdate depUpdate ; grind
-      · simp only [SizedQueue.mem_enqueue_iff] ; unfold repUpdate depUpdate ; grind
+      · simp only [queue, h_push] ; unfold repUpdate depUpdate ; grind
       · exact fun _ => ⟨fpSt, by grind⟩
       · unfold repUpdate depUpdate ; grind
       · rw [h_not_finished] at hcl ⊢
         refine hcl.extend sys hext fun x s hx hnp => ?_
-        simp only [SizedQueue.mem_enqueue_iff, or_and_right, exists_or, exists_eq_left, not_or] at hnp ⊢
+        simp only [queue, h_push, or_and_right, exists_or, exists_eq_left, not_or] at hnp ⊢
         unfold repUpdate at hx ; grind
       · simp [h_not_finished]
 
@@ -182,41 +182,49 @@ theorem SequentialSearchContext.bfsStep_preserves_invs
   (h_not_finished : sctx.base.finished = none)
   (h : ∃ rep dep, sctx.Invariants sys opts none rep dep) :
   ∃ rep dep, (sctx.bfsStep sys opts).Invariants sys opts none rep dep := by
-  rcases sctx with ⟨ctx, stats, log, sq⟩
-  obtain ⟨rep, dep, hlog, hq, hqd, hqn, hqs, hle, hdq, hdr, hbd, hcl, -⟩ := h
-  dsimp only at * ; rw [h_not_finished] at hcl
-  have hspec := SizedQueue.dequeue?_spec sq
-  unfold bfsStep ; dsimp only
-  generalize sq.dequeue? = front at hspec ⊢
-  rcases front with _ | ⟨⟨fpSt, curr, depth⟩, q_tail⟩ <;> dsimp only at hspec ⊢ <;>
-    simp only [SizedQueue.mem_toList, hspec, List.map_cons, List.nodup_cons, List.pairwise_cons,
-      List.forall_mem_cons, List.forall_mem_map] at hq hqd hqn hqs hdq hcl
-  · -- the queue is empty, so nothing is pending, and nothing is deeper than the frontier
-    refine ⟨rep, dep, hlog, ?_, ?_, ?_, ?_, hle, ?_, hdr, hbd, hcl.stableClosed_endReason sys ?_ ?_, ?_⟩ <;>
-      simp_all [SizedQueue.not_mem_iff_isEmpty, SizedQueue.mem_toList]
-  clear hdr
-  -- the queue goes by depth, so the frontier is now as deep as its first state
-  rw [show (if depth > ctx.currentFrontierDepth then depth else ctx.currentFrontierDepth) = depth by grind]
-  have h_reached : ∃ x, (rep x).isSome ∧ dep x = depth := ⟨fpSt, by simp [hq.1], hqd.1⟩
-  dsimp only [processState]
-  fun_cases BaseSearchContext.processState fpSt (sys.visitAt opts depth curr) ctx
-  · -- a violation ends the search, and all states less deep have left the queue
-    refine ⟨rep, dep, hlog, ?_, ?_, hqn.2, ?_, by grind, ?_, fun _ => h_reached, ?_,
-      ⟨hqd.1, ⟨curr, hq.1, by simp [*]⟩, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) ?_⟩, by simp⟩
-    all_goals simp only [SizedQueue.mem_toList, List.pairwise_cons, List.forall_mem_map]
-    exacts [hq.2, hqd.2, hqs.2, by grind, by grind, by grind [SearchOptions.atBound_eq_false_iff]]
-  · refine processSuccessors_preserves_invs h_not_finished rfl
-      ⟨hlog, ?_, ?_, hqn.2, ?_, by grind, ?_, fun _ => h_reached, ?_, ?_, by simp [h_not_finished]⟩ hq.1 hqd.1 ‹_›
-    all_goals simp only [h_not_finished, SizedQueue.mem_toList, List.pairwise_cons, List.forall_mem_map]
-    exacts [hq.2, hqd.2, hqs.2, by grind, by grind, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) (by grind)]
+  rcases sctx with ⟨ctx, stats, log, frontier, size, next⟩
+  obtain ⟨rep, dep, hlog, hq, hsz, hfd, hnx, hqn, hle, hdq, hdr, hbd, hcl, -⟩ := h
+  dsimp only [queue] at * ; rw [h_not_finished] at hcl
+  -- the step takes `curr` from the queue, and what is left of the frontier is as deep as `curr`
+  have h_process (fpSt curr frontier' size') (next' : Array (QueueItem σₕ σ)) (depth)
+      (h_queue : frontier ++ next.toList = ⟨fpSt, curr⟩ :: (frontier' ++ next'.toList))
+      (hsz' : size' = frontier'.length) (hge : ctx.currentFrontierDepth ≤ depth) (hd : dep fpSt = depth)
+      (hfd' : ∀ item ∈ frontier', dep item.fingerprint = depth)
+      (hnx' : ∀ item ∈ next', dep item.fingerprint = depth + 1) :
+      ∃ rep dep, (processState fpSt (sys.visitAt opts depth curr)
+        ⟨ctx, stats, log, frontier', size', next'⟩ depth).Invariants sys opts none rep dep := by
+    clear hdr hsz
+    simp only [h_queue, List.map_cons, List.nodup_cons, List.forall_mem_cons] at hq hqn hdq hcl
+    have h_reached : ∃ x, (rep x).isSome ∧ dep x = depth := ⟨fpSt, by simp [hq.1], hd⟩
+    have h_tail : ∀ item ∈ frontier' ++ next'.toList, depth ≤ dep item.fingerprint := by
+      intro item hi ; rcases List.mem_append.mp hi with hi | hi <;> grind
+    dsimp only [processState]
+    fun_cases BaseSearchContext.processState fpSt (sys.visitAt opts depth curr) ctx
+    · -- a violation ends the search, and all states less deep have left the queue
+      refine ⟨rep, dep, hlog, hq.2, hsz', hfd', hnx', hqn.2, by grind, ?_, fun _ => h_reached, ?_,
+        ⟨hd, ⟨curr, hq.1, by simp [*]⟩, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) ?_⟩, by simp⟩
+      all_goals dsimp only [queue]
+      exacts [by grind, by grind, by grind [SearchOptions.atBound_eq_false_iff]]
+    · refine processSuccessors_preserves_invs h_not_finished rfl
+        ⟨hlog, hq.2, hsz', hfd', hnx', hqn.2, by grind, ?_, fun _ => h_reached, ?_, ?_,
+          by simp [h_not_finished]⟩ hq.1 hd ‹_›
+      all_goals dsimp only [queue] ; try simp only [h_not_finished]
+      exacts [by grind, by grind, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) (by grind)]
+  rcases frontier with _ | ⟨⟨fpSt, curr⟩, frontier⟩
+  · rcases next with ⟨_ | ⟨⟨fpSt, curr⟩, next⟩⟩
+    · -- the queue is empty, so nothing is pending, and nothing is deeper than the frontier
+      refine ⟨rep, dep, hlog, ?_, ?_, ?_, ?_, ?_, hle, ?_, hdr, hbd, hcl.stableClosed_endReason sys ?_ ?_, ?_⟩ <;>
+        simp_all [queue, bfsStep]
+    · exact h_process fpSt curr next _ #[] _ (by simp) (by simp) (by simp) (by simp_all) (by simp_all) (by simp)
+  · exact h_process fpSt curr frontier _ next _ rfl (by simp_all) (Nat.le_refl _) (by simp_all) (by simp_all) hnx
 
 /-- `sctx` marked as cancelled, unless it has finished already. -/
 def LawfulSequentialSearchContext.setCancelled
   (sctx : LawfulSequentialSearchContext (fp := fp) sys opts) :
   { sctx : LawfulSequentialSearchContext (fp := fp) sys opts // sctx.val.base.finished.isSome } :=
   if h_finished : sctx.val.base.finished.isSome then ⟨sctx, h_finished⟩ else
-  let ⟨⟨ctx, stats, log, sq⟩, h_sctx⟩ := sctx
-  ⟨⟨⟨{ ctx with finished := some .cancelled }, stats, log, sq⟩,
+  let ⟨⟨ctx, stats, log, frontier, size, next⟩, h_sctx⟩ := sctx
+  ⟨⟨⟨{ ctx with finished := some .cancelled }, stats, log, frontier, size, next⟩,
     h_sctx.imp fun _ h => h.imp fun _ h => h.setCancelled sys (by simpa using h_finished)⟩,
     rfl⟩
 
@@ -242,14 +250,16 @@ def breadthFirstSearchSequential.loop {m : Type → Type}
     let sctx' := sctx_val.bfsStep sys opts
     have h_sctx' := SequentialSearchContext.bfsStep_preserves_invs (by simpa using h_finished) sctx.property
     match heq : sctx' with
-    | ⟨ctx', stats', log', sq'⟩ =>
+    | ⟨ctx', stats', log', frontier', size', next'⟩ =>
       have h_sctx' := heq.symm ▸ h_sctx'
       have h_stats := (SequentialSearchContext.stats_sound sys h_sctx').1
       -- If we found a violation, tell the monitor
       trySetViolationFound (monitor := monitor) ctx'
-      tryUpdateProgressWithNewFrontierDepth (κ := κ) oldFrontierDepth ctx' stats' sq'.size log'.size h_stats
-      let newtime? ← checkCancellationWithPeriodicUpdate (κ := κ) lastUpdateTime updateTimeInterval ctx' stats' sq'.size log'.size h_stats
-      let sctx : LawfulSequentialSearchContext (fp := fp) sys opts := Subtype.mk ⟨ctx', stats', log', sq'⟩ h_sctx'
+      let queueSize := size' + next'.size
+      tryUpdateProgressWithNewFrontierDepth (κ := κ) oldFrontierDepth ctx' stats' queueSize log'.size h_stats
+      let newtime? ← checkCancellationWithPeriodicUpdate (κ := κ) lastUpdateTime updateTimeInterval ctx' stats' queueSize log'.size h_stats
+      let sctx : LawfulSequentialSearchContext (fp := fp) sys opts :=
+        Subtype.mk ⟨ctx', stats', log', frontier', size', next'⟩ h_sctx'
       match newtime? with
       | .updateTime t => breadthFirstSearchSequential.loop sys opts updateTimeInterval sctx t
       | .searchCancelled => return sctx.setCancelled

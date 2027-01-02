@@ -68,10 +68,10 @@ where
 example {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
     {sys : System σ κ ν} {sctx : SequentialSearchContext σ κ σₕ ν T} {opts rep dep inTransit}
     (h : sctx.Invariants sys opts inTransit rep dep) :
-    SearchContextInvariants sys (fun x st => ∃ d, ⟨x, st, d⟩ ∈ sctx.queue) (· ∈ sctx.log) := by
+    SearchContextInvariants sys (fun x st => ⟨x, st⟩ ∈ sctx.queue) (· ∈ sctx.log) := by
   constructor
-  · rintro x st ⟨d, hd⟩
-    have hr : rep x = some st := h.queue_rep ⟨x, st, d⟩ hd
+  · intro x st hi
+    have hr : rep x = some st := h.queue_rep ⟨x, st⟩ hi
     exact ⟨h.log_invs.rep_reachable sys hr, h.log_invs.mem_of_rep_isSome sys x (by simp [hr]),
       (h.log_invs.rep_fp x st hr).symm⟩
   · intro x hx

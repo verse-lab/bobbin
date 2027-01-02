@@ -1,7 +1,6 @@
 module
 
 public import Lace.Core.Log
-public import Lace.Util.SizedQueue
 public import Std.Data.HashMap
 
 public section
@@ -11,7 +10,6 @@ namespace Lace
 structure QueueItem (σₕ σ : Type) where
   fingerprint : σₕ
   state : σ
-  depth : Nat
 deriving BEq, DecidableEq, Repr
 
 /-- The state of a sequential search. Its log doubles as its seen set. -/
@@ -22,7 +20,12 @@ structure SequentialSearchContext (σ κ σₕ ν : Type) (T : Type → Type) [f
   /-- The seen set, with how each seen state was first reached; `recoverTrace` rebuilds a
   counterexample trace from it. -/
   log : Std.HashMap σₕ (LogEntry σₕ)
-  queue : SizedQueue (QueueItem σₕ σ)
+  /-- What is left of the current frontier. The search goes on with its head. -/
+  frontier : List (QueueItem σₕ σ)
+  /-- The length of `frontier`. -/
+  frontierSize : Nat
+  /-- What the search has found of the next frontier. -/
+  nextFrontier : Array (QueueItem σₕ σ)
 
 /-! ### A log held in a hash map -/
 
@@ -59,18 +62,23 @@ variable {σ κ σₕ ν : Type} {T : Type → Type}
   [LabelTable κ T]
   (sys : System σ κ ν) (opts : SearchOptions)
 
-/-- The queue holds representatives from the log in order of depth. While the search runs,
-every representative outside the queue is closed, except for the one being processed (`inTransit`). -/
+/-- The states yet to be expanded, in order. -/
+@[expose] noncomputable def SequentialSearchContext.queue (sctx : SequentialSearchContext σ κ σₕ ν T) :
+    List (QueueItem σₕ σ) :=
+  sctx.frontier ++ sctx.nextFrontier.toList
+
+/-- The queue holds representatives from the log. While the search runs, every representative outside the
+queue is closed, except for the one being processed (`inTransit`). -/
 structure SequentialSearchContext.Invariants
     (inTransit : Option σₕ)
     (sctx : SequentialSearchContext σ κ σₕ ν T)
     (rep : σₕ → Option σ) (dep : σₕ → Nat) : Prop where
   log_invs : LogInvariants sys (logLookup sctx.log) rep dep
   queue_rep : ∀ item ∈ sctx.queue, rep item.fingerprint = some item.state
-  queue_dep : ∀ item ∈ sctx.queue, dep item.fingerprint = item.depth
-  queue_nodup : (sctx.queue.toList.map (·.fingerprint)).Nodup
-  /-- The queue goes by depth, from the one of the current frontier on. -/
-  queue_sorted : (sctx.base.currentFrontierDepth :: sctx.queue.toList.map (·.depth)).Pairwise (· ≤ ·)
+  frontier_size : sctx.frontierSize = sctx.frontier.length
+  frontier_dep : ∀ item ∈ sctx.frontier, dep item.fingerprint = sctx.base.currentFrontierDepth
+  nextFrontier_dep : ∀ item ∈ sctx.nextFrontier, dep item.fingerprint = sctx.base.currentFrontierDepth + 1
+  queue_nodup : (sctx.queue.map (·.fingerprint)).Nodup
   dep_le : ∀ x, (rep x).isSome → dep x ≤ sctx.base.currentFrontierDepth + 1
   /-- What is deeper than the current frontier is still in the queue. -/
   deeper_queued : ∀ x, (rep x).isSome → sctx.base.currentFrontierDepth < dep x →
@@ -83,7 +91,7 @@ structure SequentialSearchContext.Invariants
     sctx.base.currentFrontierDepth ≤ bound ∧ ∀ x, (rep x).isSome → dep x ≤ bound
   stable_closed : StableClosed sys opts rep dep
     (fun x => x ∈ inTransit ∨ ∃ item ∈ sctx.queue, item.fingerprint = x) sctx.base.currentFrontierDepth sctx.base.finished
-  terminate_empty_queue : sctx.base.finished = some .normal → sctx.queue.isEmpty
+  terminate_empty_queue : sctx.base.finished = some .normal → sctx.queue = []
 
 abbrev LawfulSequentialSearchContext : Type :=
   Subtype (α := SequentialSearchContext σ κ σₕ ν T) fun sctx =>

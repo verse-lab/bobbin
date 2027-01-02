@@ -4,4 +4,5 @@ module
 -- Nothing in this library may import `Veil`.
 public import Lace.Checker
 public import Lace.Termination
+public import Lace.Util.SizedQueue
 public import Lace.Util.VectorModify

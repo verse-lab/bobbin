@@ -24,14 +24,14 @@ variable {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ �
 
 /-- Exploring successors puts each state that it logs into the queue. -/
 theorem SequentialSearchContext.processSuccessors_size {sctx : SequentialSearchContext σ κ σₕ ν T}
-    {fpSt depth start succs} :
-    letI res := sctx.processSuccessors fpSt depth start succs
-    res.base = sctx.base ∧ res.queue.size + sctx.log.size = sctx.queue.size + res.log.size := by
+    {fpSt start succs} :
+    letI res := sctx.processSuccessors fpSt start succs
+    res.base = sctx.base ∧ res.queue.length + sctx.log.size = sctx.queue.length + res.log.size := by
   unfold processSuccessors
   induction succs generalizing sctx start with
   | nil => exact ⟨rfl, rfl⟩
   | cons x succs ih =>
-    cases sctx ; grind [List.foldlIdx, tryExploreNeighbor, SizedQueue.enqueue, Std.HashMap.size_insert]
+    cases sctx ; grind [List.foldlIdx, tryExploreNeighbor, queue, Std.HashMap.size_insert]
 
 /-- A step finishes the search conclusively, or takes one state from the queue and puts each state
 that it logs into the queue. -/
@@ -39,9 +39,9 @@ theorem SequentialSearchContext.bfsStep_progress {sctx : SequentialSearchContext
     (h_not_finished : sctx.base.finished = none) :
     letI res := sctx.bfsStep sys opts
     res.base.finished.all (·.isConclusive opts) ∧
-    (res.base.finished.isSome ∨ res.queue.size + sctx.log.size + 1 = sctx.queue.size + res.log.size) := by
+    (res.base.finished.isSome ∨ res.queue.length + sctx.log.size + 1 = sctx.queue.length + res.log.size) := by
   unfold bfsStep processState BaseSearchContext.processState
-  grind [SizedQueue.size_of_dequeue, processSuccessors_size, TerminationReason.isConclusive, SearchOptions.endReason_isConclusive]
+  grind [queue, processSuccessors_size, TerminationReason.isConclusive, SearchOptions.endReason_isConclusive]
 
 private theorem SequentialSearchContext.log_size_le {sctx : SequentialSearchContext σ κ σₕ ν T}
     (h : ∃ rep dep, sctx.Invariants sys opts none rep dep)
@@ -55,7 +55,7 @@ private theorem SequentialSearchContext.log_size_le {sctx : SequentialSearchCont
 private noncomputable def LawfulSequentialSearchContext.rank (L : List σₕ)
     (sctx : LawfulSequentialSearchContext (T := T) (fp := fp) sys opts) : Nat :=
   if sctx.val.base.finished.isSome then 0
-  else sctx.val.queue.size + (L.length - sctx.val.log.size) + 1
+  else sctx.val.queue.length + (L.length - sctx.val.log.size) + 1
 
 private theorem LawfulSequentialSearchContext.rank_lt {L : List σₕ}
     (hL : ∀ s, sys.inSearchScope opts s → fp.view s ∈ L)
@@ -89,13 +89,13 @@ noncomputable def breadthFirstSearchSequential.loop.body :=
 variable {L : List σₕ} (hL : ∀ s, sys.inSearchScope opts s → fp.view s ∈ L)
 include hL
 
-/-- From `sctx`, the loop is its body nested `queue.size + (L.length - log.size) + 2` times around any
+/-- From `sctx`, the loop is its body nested `queue.length + (L.length - log.size) + 2` times around any
 function `g`: the recursion ends before it gets to `g`. -/
 theorem breadthFirstSearchSequential.loop_eq_repeat (g)
     (sctx : LawfulSequentialSearchContext (T := T) (fp := fp) sys opts) (t : Nat) :
     loop (m := m) sys opts updateTimeInterval sctx t =
       Nat.repeat (loop.body sys opts updateTimeInterval)
-        (sctx.val.queue.size + (L.length - sctx.val.log.size) + 2) g sctx t := by
+        (sctx.val.queue.length + (L.length - sctx.val.log.size) + 2) g sctx t := by
   refine congrFun (eq_repeat_of_decreasing (rank := LawfulSequentialSearchContext.rank L)
     (fun f g sctx h => funext fun t => ?_) (eq_bodyOf _) g ?_) t
   · unfold bodyOf ; dsimp only
@@ -115,11 +115,13 @@ theorem breadthFirstSearchSequential.loop_initial_eq_repeat (g) (t : Nat) :
         ⟨.initial sys, SequentialSearchContext.initial_invs sys⟩ t =
       Nat.repeat (loop.body sys opts updateTimeInterval) (L.length + 2) g
         ⟨.initial sys, SequentialSearchContext.initial_invs sys⟩ t := by
-  have h_le := SequentialSearchContext.log_size_le
-    (SequentialSearchContext.initial_invs (T := T) (fp := fp) (opts := opts) sys) hL
-  have h : (SequentialSearchContext.initial (T := T) (fp := fp) sys).queue.size +
-      (L.length - (SequentialSearchContext.initial (T := T) (fp := fp) sys).log.size) + 2 = L.length + 2 :=
-    congrArg (· + 2) (Nat.add_sub_cancel' h_le)
+  have h_invs := SequentialSearchContext.initial_invs (T := T) (fp := fp) (opts := opts) sys
+  have h_le := SequentialSearchContext.log_size_le h_invs hL
+  have h : (SequentialSearchContext.initial (T := T) (fp := fp) sys).queue.length +
+      (L.length - (SequentialSearchContext.initial (T := T) (fp := fp) sys).log.size) + 2 = L.length + 2 := by
+    obtain ⟨_, _, hinv⟩ := h_invs
+    rw [SequentialSearchContext.queue, List.length_append, ← hinv.frontier_size]
+    exact congrArg (· + 2) (Nat.add_sub_cancel' h_le)
   exact h ▸ loop_eq_repeat hL g _ t
 
 end Recursion
