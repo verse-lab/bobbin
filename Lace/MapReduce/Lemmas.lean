@@ -7,8 +7,9 @@ public section
 
 namespace Lace
 
-variable {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
-  {Shard : Type} [Membership σₕ Shard] {numShards : PosUSize} (sys : System σ κ ν) {opts : SearchOptions}
+variable {σ κ σₕ ν ρ : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
+  {Shard : Type} [Membership σₕ Shard] {numShards : PosUSize} [Enumerable ρ (κ × σ)]
+  (sys : System σ κ ν ρ) {opts : SearchOptions}
 
 /-! ### Recording a layer in the log -/
 
@@ -21,7 +22,7 @@ theorem LogInvariants.update_layer {look : LogLookup σₕ} {rep : σₕ → Opt
     (hfresh : ∀ item ∈ items, look item.fingerprint = none)
     (hfp : ∀ item ∈ items, fp.view item.state = item.fingerprint)
     (hstep : ∀ item ∈ items, ∃ p l i sp, item.entry = .step p i ∧ rep p = some sp ∧ dep p = d ∧
-      (sys.expand sp).succs[i]? = some (l, item.state))
+      (sys.succs sp)[i]? = some (l, item.state))
     {look' : LogLookup σₕ}    -- The updated log after recording the new items
     (hl1 : ∀ item ∈ items, look' item.fingerprint = some item.entry)
     (hl2 : ∀ x, (∀ item ∈ items, item.fingerprint ≠ x) → look' x = look x) :

@@ -23,13 +23,14 @@ ignored `keep` would not work either, since the compiler drops unused parameters
   let a ← act
   pure (a, keep)
 
-variable {σ κ σₕ ν α : Type} {m : Type → Type}
+variable {σ κ σₕ ν ρ α : Type} {m : Type → Type}
   [Monad m] [MonadTaskSpawn m]
   -- The search loops are defined by `partial_fixpoint`, which needs these; `IO` and `Option`
   -- have them, `Id` does not
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
   {T : Type → Type} [LabelTable κ T]
-  (sys : System σ κ ν)
+  [Enumerable ρ (κ × σ)]
+  (sys : System σ κ ν ρ)
   [fp : StateFingerprint σ σₕ] {ShardOf : Type → Type} [Membership σₕ (ShardOf (LogEntry σₕ))]
   [MapShard σₕ (LogEntry σₕ) (ShardOf (LogEntry σₕ))]
   (parallelCfg : Option ParallelConfig)

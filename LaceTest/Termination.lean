@@ -154,7 +154,7 @@ example {σ : Type} [Hashable σ] (sys : System σ Unit String) (cfg : Option Pa
     [Monitor Unit IO (ReportSound UInt64 sys)]
     (finish : (result : Result σ Unit UInt64 String) → ResultSound sys result → IO Unit)
     (e : IO.Error) :
-    @findReachableThen _ _ _ _ _ IO _ _ (orderWith e) (orderWith_mono e) _ _ sys _
+    @findReachableThen _ _ _ _ _ _ IO _ _ (orderWith e) (orderWith_mono e) _ _ _ sys _
       (TreeMapShard UInt64) _ _ cfg {} _ finish =
       findReachableThen (ShardOf := TreeMapShard UInt64) (opts := {}) sys cfg finish :=
   findReachableThen_order_irrel sys cfg (StateFingerprint.ofHash_finite sys) finish ..

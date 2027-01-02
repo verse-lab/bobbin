@@ -8,7 +8,7 @@ namespace Lace
 
 /-! ## The states a search has explored -/
 
-variable {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
+variable {σ κ σₕ ν ρ : Type} [fp : StateFingerprint σ σₕ] [Enumerable ρ (κ × σ)] {sys : System σ κ ν ρ}
   {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat} {R : σ → σ → Prop}
 
 variable (σₕ sys) in
@@ -19,7 +19,7 @@ structure Explored (expanded : List σ) (pending : List σ := []) : Prop where
   reachable : ∀ s ∈ expanded ++ pending, sys.reachable s
   init : ∀ s ∈ sys.initStates, fp.view s ∈ (expanded ++ pending).map fp.view
   closed : ∀ s ∈ expanded, (sys.expand s).violations = [] ∧
-    ∀ l v, (l, v) ∈ (sys.expand s).succs → fp.view v ∈ (expanded ++ pending).map fp.view
+    ∀ l v, (l, v) ∈ sys.succs s → fp.view v ∈ (expanded ++ pending).map fp.view
 
 namespace Explored
 

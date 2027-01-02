@@ -14,7 +14,7 @@ along the positions they record. `LogInvariants` makes recovery total, and the r
 at `rep x` after `dep x` transitions. None of this assumes `fp.view` to be injective; a collision
 costs the search completeness (it drops a state), never the soundness of the trace it reports. -/
 
-variable {σ κ σₕ ν : Type} (sys : System σ κ ν)
+variable {σ κ σₕ ν ρ : Type} [Enumerable ρ (κ × σ)] (sys : System σ κ ν ρ)
 
 /-- The path recorded in the log from `x` back to an initial state: the position of that
 initial state in `sys.initStates`, then the position of each transition among the successors of
@@ -31,7 +31,7 @@ decreasing_by exact h.choose_spec _ _ _ ‹_›
 /-- Extend `t` by re-executing the system along `path`. -/
 def rebuildFrom (path : List Nat) (t : Trace σ κ) : Option (Trace σ κ) :=
   path.foldlM (init := t) fun t i => do
-    let (l, s) ← (sys.expand t.lastState).succs[i]?
+    let (l, s) ← Enumerable.get? (sys.expand t.lastState).succs i
     return .step t i l s
 
 /-- The trace that starts at `sys.initStates[initIdx]` and follows `path`. -/
@@ -55,7 +55,7 @@ theorem rebuildFrom_isValid : ∀ (path : List Nat) (t t' : Trace σ κ),
     intro t t' hv h
     simp only [rebuildFrom, List.foldlM_cons, bind_assoc, pure_bind] at h
     obtain ⟨⟨l, s⟩, hget, h⟩ := Option.bind_eq_some_iff.mp h
-    exact ih (.step t i l s) _ ⟨hv, hget⟩ h
+    exact ih (.step t i l s) _ ⟨hv, sys.get?_succs _ i ▸ hget⟩ h
 
 theorem rebuild_isValid {initIdx : Nat} {path : List Nat} {t : Trace σ κ}
     (h : rebuild sys initIdx path = some t) : t.isValid sys := by

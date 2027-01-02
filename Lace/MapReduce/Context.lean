@@ -119,11 +119,12 @@ end BaseSearchContext
 
 /-! ### The invariants -/
 
-variable {σ κ σₕ ν : Type} {T : Type → Type}
+variable {σ κ σₕ ν ρ : Type} {T : Type → Type}
   [fp : StateFingerprint σ σₕ]
   [LabelTable κ T]
   {Shard : Type} [Membership σₕ Shard] {numShards : PosUSize}
-  (sys : System σ κ ν) (opts : SearchOptions)
+  [Enumerable ρ (κ × σ)]
+  (sys : System σ κ ν ρ) (opts : SearchOptions)
 
 /-- The frontier holds representatives from the log at the current depth. While the search runs,
 every representative outside the frontier is closed. -/
@@ -163,7 +164,7 @@ structure MapReduceSearchContextLocal.Invariants
     (lctx : MapReduceSearchContextLocal σ κ σₕ ν T) : Prop where
   /-- The label and state of a queued item come from the transition that its entry records. -/
   entries_sound : ∀ item ∈ lctx.queue, ∃ src l i, visited src ∧
-    (sys.expand src.state).succs[i]? = some (l, item.state) ∧
+    (sys.succs src.state)[i]? = some (l, item.state) ∧
     item = .step (fp.view item.state) item.state (.step src.fingerprint i) l
   tovisit_globalSeen_disjoint : ∀ item ∈ lctx.queue, item.fingerprint ∉ globalSeen
   -- NOTE: This might be eventually removed
@@ -172,7 +173,7 @@ structure MapReduceSearchContextLocal.Invariants
   and all its successors were collected. -/
   successor_collected : lctx.base.finished = none → ∀ item, visited item → item ∉ inTransit →
     (sys.expand item.state).violations = [] ∧
-    ∀ (l : κ) (v : σ), (l, v) ∈ (sys.expand item.state).succs →
+    ∀ (l : κ) (v : σ), (l, v) ∈ sys.succs item.state →
       ((fp.view v) ∈ globalSeen ∨
         fp.view v ∈ lctx.seen)
   /-- A worker finishes only with a violation of a visited state. -/

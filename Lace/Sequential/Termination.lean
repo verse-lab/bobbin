@@ -17,17 +17,19 @@ Under the same condition, `breadthFirstSearchSequential_eq_some` says that the s
 returns a result in `Option`, and `breadthFirstSearchSequential_order_irrel` that the search has the same value
 whatever order `partial_fixpoint` works with. -/
 
-variable {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
-  {sys : System σ κ ν} {opts : SearchOptions}
+variable {σ κ σₕ ν ρ : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
+  [Enumerable ρ (κ × σ)] {sys : System σ κ ν ρ} {opts : SearchOptions}
 
 /-! ### Progress in one step -/
 
-/-- Exploring successors puts each state that it logs into the queue. -/
+/-- Exploring successors puts each state that it logs into the queue, and does not finish the search. -/
 theorem SequentialSearchContext.processSuccessors_size {sctx : SequentialSearchContext σ κ σₕ ν T}
-    {fpSt start succs} :
-    letI res := sctx.processSuccessors fpSt start succs
-    res.base = sctx.base ∧ res.queue.length + sctx.log.size = sctx.queue.length + res.log.size := by
-  unfold processSuccessors
+    {fpSt} {succs : List (κ × σ)} :
+    letI res := sctx.processSuccessors fpSt succs
+    res.base.finished = sctx.base.finished ∧
+      res.queue.length + sctx.log.size = sctx.queue.length + res.log.size := by
+  unfold processSuccessors ; dsimp only ; rw [Enumerable.foldlIdx_eq] ; dsimp only [Enumerable.toList]
+  generalize 0 = start
   induction succs generalizing sctx start with
   | nil => exact ⟨rfl, rfl⟩
   | cons x succs ih =>
@@ -40,7 +42,8 @@ theorem SequentialSearchContext.bfsStep_progress {sctx : SequentialSearchContext
     letI res := sctx.bfsStep sys opts
     res.base.finished.all (·.isConclusive opts) ∧
     (res.base.finished.isSome ∨ res.queue.length + sctx.log.size + 1 = sctx.queue.length + res.log.size) := by
-  unfold bfsStep processState BaseSearchContext.processState
+  unfold bfsStep ; simp only [processState_visit]
+  unfold processState BaseSearchContext.processState
   grind [queue, processSuccessors_size, TerminationReason.isConclusive, SearchOptions.endReason_isConclusive]
 
 private theorem SequentialSearchContext.log_size_le {sctx : SequentialSearchContext σ κ σₕ ν T}
@@ -167,15 +170,15 @@ variable {m : Type → Type} [Monad m] [monitor : Monitor κ m (ReportSound σ�
 
 theorem breadthFirstSearchSequential.loop_order_irrel
     (sctx : LawfulSequentialSearchContext (T := T) (fp := fp) sys opts) (t : Nat) :
-    @loop _ _ _ _ _ _ _ m _ o₁ h₁ sys opts updateTimeInterval monitor sctx t =
-      @loop _ _ _ _ _ _ _ m _ o₂ h₂ sys opts updateTimeInterval monitor sctx t :=
+    @loop _ _ _ _ _ _ _ _ _ m _ o₁ h₁ sys opts updateTimeInterval monitor sctx t =
+      @loop _ _ _ _ _ _ _ _ _ m _ o₂ h₂ sys opts updateTimeInterval monitor sctx t :=
   let ⟨_, hL⟩ := h_finite
-  let g := @loop _ _ _ _ _ _ _ m _ o₁ h₁ sys opts updateTimeInterval monitor
+  let g := @loop _ _ _ _ _ _ _ _ _ m _ o₁ h₁ sys opts updateTimeInterval monitor
   (letI := o₁ ; loop_eq_repeat hL g sctx t).trans (letI := o₂ ; loop_eq_repeat hL g sctx t).symm
 
 theorem breadthFirstSearchSequential_order_irrel :
-    @breadthFirstSearchSequential _ _ _ _ T fp _ m _ o₁ h₁ sys updateTimeInterval opts monitor =
-      @breadthFirstSearchSequential _ _ _ _ T fp _ m _ o₂ h₂ sys updateTimeInterval opts monitor := by
+    @breadthFirstSearchSequential _ _ _ _ _ T fp _ _ m _ o₁ h₁ sys updateTimeInterval opts monitor =
+      @breadthFirstSearchSequential _ _ _ _ _ T fp _ _ m _ o₂ h₂ sys updateTimeInterval opts monitor := by
   unfold breadthFirstSearchSequential
   rw [breadthFirstSearchSequential.loop_order_irrel (T := T) (fp := fp) h_finite o₁ o₂ h₁ h₂]
 

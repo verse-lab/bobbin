@@ -9,10 +9,11 @@ public section
 
 namespace Lace
 
-variable {σ κ σₕ ν : Type} {T : Type → Type}
+variable {σ κ σₕ ν ρ : Type} {T : Type → Type}
   [fp : StateFingerprint σ σₕ]
   [LabelTable κ T]
-  (sys : System σ κ ν) {opts : SearchOptions}
+  [Enumerable ρ (κ × σ)]
+  (sys : System σ κ ν ρ) {opts : SearchOptions}
 
 @[expose, inline]
 def initialLogAndRepresentativesCoreSequential (i : Nat)

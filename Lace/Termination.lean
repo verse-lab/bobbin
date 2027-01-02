@@ -22,8 +22,8 @@ bound (`System.HasFiniteReachableFingerprints.of_maxDepth`).
 - `findReachableThen_order_irrel` is for monads like `IO`, where a loop that never ends can have several
   values. -/
 
-variable {σ κ σₕ ν α : Type} {m : Type → Type} [Monad m] [MonadTaskSpawn m]
-  {T : Type → Type} [LabelTable κ T] (sys : System σ κ ν)
+variable {σ κ σₕ ν ρ α : Type} {m : Type → Type} [Monad m] [MonadTaskSpawn m]
+  {T : Type → Type} [LabelTable κ T] [Enumerable ρ (κ × σ)] (sys : System σ κ ν ρ)
 
 theorem StateFingerprint.ofHash_finite [Hashable σ] {opts : SearchOptions} :
     sys.HasFiniteReachableFingerprints UInt64 (fp := StateFingerprint.ofHash σ) opts :=
@@ -64,8 +64,8 @@ theorem findReachableThen_order_irrel
     (h₁ : @Lean.Order.MonoBind m _ fun α => (o₁ α).toPartialOrder)
     (h₂ : @Lean.Order.MonoBind m _ fun α => (o₂ α).toPartialOrder)
     [monitor : Monitor κ m (ReportSound σₕ sys opts)] :
-    @findReachableThen _ _ _ _ _ m _ _ o₁ h₁ _ _ sys fp ShardOf _ _ parallelCfg opts monitor finish =
-      @findReachableThen _ _ _ _ _ m _ _ o₂ h₂ _ _ sys fp ShardOf _ _ parallelCfg opts monitor finish := by
+    @findReachableThen _ _ _ _ _ _ m _ _ o₁ h₁ _ _ _ sys fp ShardOf _ _ parallelCfg opts monitor finish =
+      @findReachableThen _ _ _ _ _ _ m _ _ o₂ h₂ _ _ _ sys fp ShardOf _ _ parallelCfg opts monitor finish := by
   unfold findReachableThen
   rw [breadthFirstSearchSequential_order_irrel (fp := fp) h_finite o₁ o₂ h₁ h₂]
   split

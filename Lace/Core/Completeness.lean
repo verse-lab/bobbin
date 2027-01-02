@@ -14,7 +14,7 @@ A search explores one representative of each fingerprint, and drops all other st
 What this means for the dropped states depends on `System.ViewWithin`, and follows in the same way
 for every search. -/
 
-variable {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
+variable {σ κ σₕ ν ρ : Type} [fp : StateFingerprint σ σₕ] [Enumerable ρ (κ × σ)] {sys : System σ κ ν ρ}
   {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat} {R : σ → σ → Prop}
 
 variable (σₕ sys) in
@@ -29,8 +29,8 @@ structure System.ViewWithin (R : σ → σ → Prop) (P : σ → Prop := sys.rea
   of_view : ∀ {s t}, P s → P t → fp.view s = fp.view t → R s t
   trans : ∀ {s t u}, R s t → R t u → R s u
   viol : ∀ {s t}, P s → P t → R s t → check t = [] → check s = []
-  step : ∀ {s t}, P s → P t → R s t → ∀ {l v}, (l, v) ∈ (sys.expand s).succs →
-    ∃ l' v', (l', v') ∈ (sys.expand t).succs ∧ R v v'
+  step : ∀ {s t}, P s → P t → R s t → ∀ {l v}, (l, v) ∈ sys.succs s →
+    ∃ l' v', (l', v') ∈ sys.succs t ∧ R v v'
 
 variable (σₕ sys) in
 /-- Reachable states with the same fingerprint agree on whether they have a violation, and on the

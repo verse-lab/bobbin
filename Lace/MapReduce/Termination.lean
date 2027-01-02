@@ -19,9 +19,9 @@ Under the same condition, `breadthFirstSearchParallel_eq_some` says that the sea
 returns a result in `Option`, and `breadthFirstSearchParallel_order_irrel` that the search has the same value
 whatever order `partial_fixpoint` works with. -/
 
-variable {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
-  {Shard : Type} [Membership σₕ Shard] [MapShard σₕ (LogEntry σₕ) Shard] {sys : System σ κ ν}
-  {opts : SearchOptions}
+variable {σ κ σₕ ν ρ : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
+  {Shard : Type} [Membership σₕ Shard] [MapShard σₕ (LogEntry σₕ) Shard]
+  [Enumerable ρ (κ × σ)] {sys : System σ κ ν ρ} {opts : SearchOptions}
 
 /-! ### Progress in one round -/
 
@@ -141,15 +141,15 @@ variable {m : Type → Type} [Monad m] [MonadTaskSpawn m] [monitor : Monitor κ 
 
 theorem breadthFirstSearchParallel.loop_order_irrel
     (mctx : LawfulMapReduceSearchContextMain (T := T) (Shard := Shard) (numShards := cfg.numShards) sys opts) (t : Nat) :
-    @loop _ _ _ _ _ _ _ _ _ _ m _ _ o₁ h₁ sys opts cfg monitor mctx t =
-      @loop _ _ _ _ _ _ _ _ _ _ m _ _ o₂ h₂ sys opts cfg monitor mctx t :=
+    @loop _ _ _ _ _ _ _ _ _ _ _ _ m _ _ o₁ h₁ sys opts cfg monitor mctx t =
+      @loop _ _ _ _ _ _ _ _ _ _ _ _ m _ _ o₂ h₂ sys opts cfg monitor mctx t :=
   let ⟨_, hL⟩ := h_finite
-  let g := @loop _ _ _ _ _ _ _ _ _ _ m _ _ o₁ h₁ sys opts cfg monitor
+  let g := @loop _ _ _ _ _ _ _ _ _ _ _ _ m _ _ o₁ h₁ sys opts cfg monitor
   (letI := o₁ ; loop_eq_repeat hL g mctx t).trans (letI := o₂ ; loop_eq_repeat hL g mctx t).symm
 
 theorem breadthFirstSearchParallel_order_irrel :
-    @breadthFirstSearchParallel _ _ _ _ T fp _ Shard _ _ m _ _ o₁ h₁ sys cfg opts monitor =
-      @breadthFirstSearchParallel _ _ _ _ T fp _ Shard _ _ m _ _ o₂ h₂ sys cfg opts monitor := by
+    @breadthFirstSearchParallel _ _ _ _ _ T fp _ Shard _ _ _ m _ _ o₁ h₁ sys cfg opts monitor =
+      @breadthFirstSearchParallel _ _ _ _ _ T fp _ Shard _ _ _ m _ _ o₂ h₂ sys cfg opts monitor := by
   unfold breadthFirstSearchParallel
   rw [breadthFirstSearchParallel.loop_order_irrel (T := T) (fp := fp) h_finite o₁ o₂ h₁ h₂]
 

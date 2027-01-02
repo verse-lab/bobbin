@@ -22,8 +22,9 @@ private theorem not_too_small_not_too_large (n : Nat) :
 def ParallelConfig.numShards (cfg : ParallelConfig) : PosUSize :=
   ⟨USize.ofNat (max 1 (min cfg.numSubTasks 4294967295)), (not_too_small_not_too_large cfg.numSubTasks).1⟩
 
-variable {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
+variable {σ κ σₕ ν ρ : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
   {Shard : Type} [Membership σₕ Shard] [MapShard σₕ (LogEntry σₕ) Shard] {numShards : PosUSize}
+  [Enumerable ρ (κ × σ)]
 
 /-- Merge a worker's outcome and found states into the main context's. -/
 @[inline]
@@ -71,7 +72,7 @@ empty seen set, so that each kept item and the seen set share its entry. -/
 
 section Invariants
 
-variable {sys : System σ κ ν} {opts : SearchOptions}
+variable {sys : System σ κ ν ρ} {opts : SearchOptions}
 
 /-- Merging the initial items into an empty context puts one representative of each initial
 fingerprint on the frontier at depth zero. -/
@@ -219,7 +220,7 @@ theorem MapReduceSearchContextMain.mergeWithLocalOnes_preserves_invs
   have h_items : ∀ item ∈ pfx, mctx.globalSeen.get? item.fingerprint = none ∧
       fp.view item.state = item.fingerprint ∧ opts.atBound mctx.base.currentFrontierDepth = false ∧ ∃ p l i sp,
       item.entry = .step p i ∧ rep p = some sp ∧ dep p = mctx.base.currentFrontierDepth ∧
-      (sys.expand sp).succs[i]? = some (l, item.state) := by
+      (sys.succs sp)[i]? = some (l, item.state) := by
     intro item hitem
     obtain ⟨⟨_, ⟨lctx, h_in, rfl⟩, h_q⟩, h_new⟩ := h_inQ item hitem
     obtain ⟨P, h_P, h_inv⟩ := h_workers lctx h_in
@@ -323,7 +324,7 @@ has finished, so the context it returns records why. -/
 def breadthFirstSearchParallel.loop {m : Type → Type}
   [Monad m] [MonadTaskSpawn m]
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
-  (sys : System σ κ ν)
+  (sys : System σ κ ν ρ)
   (opts : SearchOptions)
   (parallelCfg : ParallelConfig)
   [monitor : Monitor κ m (ReportSound σₕ sys opts)]
@@ -403,7 +404,7 @@ partial_fixpoint
 def breadthFirstSearchParallel {m : Type → Type}
   [Monad m] [MonadTaskSpawn m]
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
-  (sys : System σ κ ν)
+  (sys : System σ κ ν ρ)
   (parallelCfg : ParallelConfig)
   (opts : SearchOptions)
   [monitor : Monitor κ m (ReportSound σₕ sys opts)] :

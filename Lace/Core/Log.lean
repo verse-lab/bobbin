@@ -41,7 +41,7 @@ noncomputable def depUpdate [BEq σₕ] (dep : σₕ → Nat) (x : σₕ) (n : N
 
 end Helpers
 
-variable {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] (sys : System σ κ ν)
+variable {σ κ σₕ ν ρ : Type} [fp : StateFingerprint σ σₕ] [Enumerable ρ (κ × σ)] (sys : System σ κ ν ρ)
 
 /-- What the search guarantees about its log, given `rep`, the state it explored for each
 fingerprint (`none` for fingerprints it has not seen), and `dep`, the depth at which it did. Every
@@ -55,7 +55,7 @@ structure LogInvariants (look : LogLookup σₕ) (rep : σₕ → Option σ) (de
     dep x = 0 ∧ ∃ s, rep x = some s ∧ sys.initStates[i]? = some s
   step_ok : ∀ x p i, look x = some (.step p i) →
     dep x = dep p + 1 ∧
-    ∃ sp s l, rep p = some sp ∧ rep x = some s ∧ (sys.expand sp).succs[i]? = some (l, s)
+    ∃ sp s l, rep p = some sp ∧ rep x = some s ∧ (sys.succs sp)[i]? = some (l, s)
   init_logged : ∀ s ∈ sys.initStates, (look (fp.view s)).isSome ∧ dep (fp.view s) = 0
 
 namespace LogInvariants
@@ -74,7 +74,7 @@ theorem rep_isSome_iff {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep
 theorem update_step {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat}
     (h : LogInvariants sys look rep dep) {x p : σₕ} {l : κ} {i : Nat} {sp s : σ}
     (hx : look x = none) (hrp : rep p = some sp)
-    (hi : (sys.expand sp).succs[i]? = some (l, s)) (hfp : fp.view s = x) :
+    (hi : (sys.succs sp)[i]? = some (l, s)) (hfp : fp.view s = x) :
     LogInvariants sys (lookUpdate look x (.step p i)) (repUpdate rep x s) (depUpdate dep x (dep p + 1)) := by
   rcases h with ⟨rep_fp, rep_mem, init_ok, step_ok, init_logged⟩
   have hpx : p ≠ x := by grind

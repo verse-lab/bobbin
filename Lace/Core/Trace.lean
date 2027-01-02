@@ -14,7 +14,7 @@ inductive Trace (σ κ : Type) where
   | step (pre : Trace σ κ) (idx : Nat) (label : κ) (state : σ)
 deriving Repr, Inhabited
 
-variable {σ κ ν : Type} {sys : System σ κ ν}
+variable {σ κ ν ρ : Type} [Enumerable ρ (κ × σ)] {sys : System σ κ ν ρ}
 
 namespace Trace
 
@@ -27,10 +27,10 @@ def length : Trace σ κ → Nat
   | .step pre .. => pre.length + 1
 
 /-- The trace is an execution of `sys`: at each recorded position, `sys` gives that state, with that label. -/
-def isValid (t : Trace σ κ) (sys : System σ κ ν) : Prop :=
+def isValid (t : Trace σ κ) (sys : System σ κ ν ρ) : Prop :=
   match t with
   | .init idx s => sys.initStates[idx]? = some s
-  | .step pre idx l s => pre.isValid sys ∧ (sys.expand pre.lastState).succs[idx]? = some (l, s)
+  | .step pre idx l s => pre.isValid sys ∧ (sys.succs pre.lastState)[idx]? = some (l, s)
 
 theorem isValid.reachable :
     ∀ {t : Trace σ κ}, t.isValid sys → sys.reachable t.lastState
@@ -63,7 +63,7 @@ theorem System.reachableIn.reachable {P : Nat → Prop} {s : σ} :
   | ⟨_, ht, _, h⟩ => h ▸ ht.reachable
 
 theorem System.reachableIn.step {P : Nat → Prop} {s v : σ} {l : κ} :
-    sys.reachableIn (P <| · + 1) s → (l, v) ∈ (sys.expand s).succs → sys.reachableIn P v
+    sys.reachableIn (P <| · + 1) s → (l, v) ∈ sys.succs s → sys.reachableIn P v
   | ⟨t, ht, hP, h⟩, hv => have ⟨i, hi⟩ := List.getElem?_of_mem hv ; ⟨.step t i l v, ⟨ht, h ▸ hi⟩, hP, rfl⟩
 
 end Lace

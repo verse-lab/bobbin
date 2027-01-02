@@ -48,7 +48,7 @@ theorem logLookup_insert [BEq σₕ] [Hashable σₕ] [LawfulBEq σₕ] [LawfulH
   funext y ; simp [logLookup, lookUpdate, Std.HashMap.getElem?_insert]
 
 /-- Every fingerprint with a representative is in the map. -/
-theorem LogInvariants.mem_of_rep_isSome [fp : StateFingerprint σ σₕ] (sys : System σ κ ν)
+theorem LogInvariants.mem_of_rep_isSome {ρ : Type} [Enumerable ρ (κ × σ)] [fp : StateFingerprint σ σₕ] (sys : System σ κ ν ρ)
     {m : Std.HashMap σₕ (LogEntry σₕ)} {rep : σₕ → Option σ} {dep : σₕ → Nat}
     (h : LogInvariants sys (logLookup m) rep dep) : ∀ x, (rep x).isSome → x ∈ m := by
   intro x hx ; exact Std.HashMap.mem_iff_isSome_getElem?.mpr (h.rep_mem x hx)
@@ -57,10 +57,11 @@ end Log
 
 /-! ### The invariants -/
 
-variable {σ κ σₕ ν : Type} {T : Type → Type}
+variable {σ κ σₕ ν ρ : Type} {T : Type → Type}
   [fp : StateFingerprint σ σₕ]
   [LabelTable κ T]
-  (sys : System σ κ ν) (opts : SearchOptions)
+  [Enumerable ρ (κ × σ)]
+  (sys : System σ κ ν ρ) (opts : SearchOptions)
 
 /-- The states yet to be expanded, in order. -/
 @[expose] noncomputable def SequentialSearchContext.queue (sctx : SequentialSearchContext σ κ σₕ ν T) :

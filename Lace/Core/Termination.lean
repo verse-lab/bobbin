@@ -15,7 +15,8 @@ The proofs for both searches use the condition `System.HasFiniteReachableFingerp
 ends, the lemma `eq_repeat_of_decreasing`, which bounds the depth of a recursion, and the lemmas about the
 default monitor callbacks. -/
 
-variable {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν} {opts : SearchOptions}
+variable {σ κ σₕ ν ρ : Type} [fp : StateFingerprint σ σₕ] [Enumerable ρ (κ × σ)]
+  {sys : System σ κ ν ρ} {opts : SearchOptions}
 
 /-! ### How a search ends -/
 
@@ -75,7 +76,7 @@ theorem System.exists_list_reachableIn (n : Nat) :
   | zero => exact ⟨sys.initStates, fun | _, ⟨.init .., ht, _, rfl⟩ => List.mem_of_getElem? ht⟩
   | succ n ih =>
     obtain ⟨L, hL⟩ := ih
-    refine ⟨sys.initStates ++ L.flatMap fun s => (sys.expand s).succs.map (·.2), ?_⟩
+    refine ⟨sys.initStates ++ L.flatMap fun s => (sys.succs s).map (·.2), ?_⟩
     rintro _ ⟨_ | ⟨pre, i, l, v⟩, ht, hlen, rfl⟩
     · exact List.mem_append_left _ (List.mem_of_getElem? ht)
     · exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨_, hL _ ⟨pre, ht.1, Nat.le_of_succ_le_succ hlen, rfl⟩,

@@ -8,8 +8,9 @@ namespace Lace
 
 attribute [local grind =] ShardedUSize.contains_iff_mem
 
-variable {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
+variable {σ κ σₕ ν ρ : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
   {Shard : Type} [Membership σₕ Shard] [MapShard σₕ (LogEntry σₕ) Shard] {numShards : PosUSize}
+  [Enumerable ρ (κ × σ)]
 
 @[inline]
 def MapReduceSearchContextLocal.hasFinished (lctx : MapReduceSearchContextLocal σ κ σₕ ν T) : Bool :=
@@ -41,31 +42,31 @@ def MapReduceSearchContextLocal.tryExploreNeighbor
   else
     ⟨ctx, generated, seen.insert fingerprint, .step fingerprint succ (.step fpSt idx) label :: q⟩
 
-/-- Process all successors of a state in the local context, recording their indices from `start`. -/
+/-- Process all successors of a state in the local context, recording their indices, and count them. -/
 @[inline]
 def MapReduceSearchContextLocal.processSuccessors
   (fpSt : σₕ)
-  (start : Nat)
-  (successors : List (κ × σ))
+  (successors : ρ)
   (lctx : MapReduceSearchContextLocal σ κ σₕ ν T) : MapReduceSearchContextLocal σ κ σₕ ν T :=
-  successors.foldlIdx (start := start) (init := lctx) fun i current_lctx (label, postState) =>
-    MapReduceSearchContextLocal.tryExploreNeighbor globalSeen fpSt i current_lctx label postState
+  successors |> Enumerable.foldlIdx (init := lctx)
+    (f := fun i current_lctx (label, postState) =>
+      MapReduceSearchContextLocal.tryExploreNeighbor globalSeen fpSt i current_lctx label postState)
+    (finish := fun numSuccessors ⟨ctx, generated, seen, q⟩ =>
+      ⟨{ ctx with statesFound := ctx.statesFound + numSuccessors }, generated, seen, q⟩)
 
 /-- Process a single state: check violations via BaseSearchContext.processState,
     then process successors if no early termination. -/
 def MapReduceSearchContextLocal.processState
   (fpSt : σₕ)
-  (ex : Expansion κ σ ν)
+  (ex : Expansion κ σ ν ρ)
   (lctx : MapReduceSearchContextLocal σ κ σₕ ν T) : MapReduceSearchContextLocal σ κ σₕ ν T :=
   let ⟨ctx, generated, seen, q⟩ := lctx
   let (ctx', outcomesOpt) := ctx.processState fpSt ex
   match outcomesOpt with
   | none => ⟨ctx', generated, seen, q⟩
   | some successfulTransitions =>
-    -- CHECK Is it useful/possible to remove the call to `successfulTransitions.length`?
-    let ctx'' := { ctx' with statesFound := ctx'.statesFound + successfulTransitions.length }
-    MapReduceSearchContextLocal.processSuccessors globalSeen fpSt 0 successfulTransitions
-      ⟨ctx'', generated, seen, q⟩
+    MapReduceSearchContextLocal.processSuccessors globalSeen fpSt successfulTransitions
+      ⟨ctx', generated, seen, q⟩
 
 end
 
@@ -73,23 +74,38 @@ section
 
 -- FIXME: The proofs are also very similar to the sequential one
 
+-- In the proofs about the workers `sys` is a `System.layer`, so its successors are a list.
 variable {sys : System σ κ ν}
   {lctx : MapReduceSearchContextLocal σ κ σₕ ν T}
   {globalSeen : MapReduceGlobalSeen σₕ Shard numShards}
 
+/-- A worker processes a state as `System.visit` gives it, that is, with the transitions as a list. -/
+theorem MapReduceSearchContextLocal.processState_visit {sys : System σ κ ν ρ} {atBound : Bool}
+  {fpSt : σₕ} {curr : σ} :
+  (if atBound then lctx.processState globalSeen fpSt (sys.expandAtBound curr)
+    else lctx.processState globalSeen fpSt (sys.expand curr)) =
+    lctx.processState globalSeen fpSt (sys.visit atBound curr) := by
+  cases atBound
+  · simp only [processState, BaseSearchContext.processState, processSuccessors, Enumerable.foldlIdx_eq,
+      System.visit, Bool.false_eq_true, ite_false]
+    cases (sys.expand curr).violations <;> rfl
+  · rfl
+
 omit sys in
 theorem MapReduceSearchContextLocal.processSuccessors_successors_collected
-  {fpSt start succs} :
-  letI res := lctx.processSuccessors globalSeen fpSt start succs
+  {fpSt} {succs : List (κ × σ)} :
+  letI res := lctx.processSuccessors globalSeen fpSt succs
   ∀ l v, (l, v) ∈ succs ∨ fp.view v ∈ globalSeen ∨ fp.view v ∈ lctx.seen →
     fp.view v ∈ globalSeen ∨ fp.view v ∈ res.seen := by
-  unfold MapReduceSearchContextLocal.processSuccessors ; dsimp
+  unfold MapReduceSearchContextLocal.processSuccessors ; dsimp only ; rw [Enumerable.foldlIdx_eq]
+  dsimp only [Enumerable.toList]
+  generalize 0 = start
   induction succs generalizing lctx start with
   | nil => simp
   | cons x succs ih =>
     rcases x with ⟨label, postState⟩ ; dsimp [List.foldlIdx]
     intro l v hv
-    apply ih l v
+    apply ih _ l v
     fun_cases MapReduceSearchContextLocal.tryExploreNeighbor <;> dsimp only at * <;> grind
 
 /-- Exploring the successors of the item in transit finishes with it, provided that its state has no violations. -/
@@ -98,19 +114,19 @@ theorem MapReduceSearchContextLocal.processSuccessors_preserves_invs
   (h_visited : visited item)
   (h_no_violations : (sys.expand item.state).violations = [])
   (h : lctx.Invariants sys globalSeen (some item) visited) :
-  (lctx.processSuccessors globalSeen item.fingerprint 0 (sys.expand item.state).succs).Invariants
+  (lctx.processSuccessors globalSeen item.fingerprint (sys.expand item.state).succs).Invariants
     sys globalSeen none visited := by
-  suffices h : (lctx.processSuccessors globalSeen item.fingerprint 0 (sys.expand item.state).succs).Invariants
+  suffices h : (lctx.processSuccessors globalSeen item.fingerprint (sys.expand item.state).succs).Invariants
       sys globalSeen (some item) visited by
     refine { h with successor_collected := fun hf it hit _ => ?_ }
     by_cases heq : it = item
     · subst it ; exact ⟨h_no_violations, fun l v h => processSuccessors_successors_collected l v (.inl h)⟩
     · exact h.successor_collected hf it hit (by simpa using Ne.symm heq)
-  unfold processSuccessors
-  rw [List.foldlIdx_eq_foldl_zipIdx, ← List.foldl_attach]
+  unfold processSuccessors ; dsimp only
+  rw [Enumerable.foldlIdx_eq, List.foldlIdx_eq_foldl_zipIdx, ← List.foldl_attach]
   generalize (sys.expand item.state).succs.zipIdx.attach = succs
   induction succs generalizing lctx with
-  | nil => exact h
+  | nil => exact { h with }
   | cons x succs ih =>
     rcases x with ⟨⟨⟨label, succ⟩, idx⟩, hmem⟩
     dsimp [List.foldl] ; apply ih
@@ -146,7 +162,7 @@ theorem MapReduceSearchContextLocal.processState_preserves_invs
 end
 
 /-- What the workers see of `sys` in a layer: its `expand` is `sys.visit atBound`. This is a spec only. -/
-@[expose] noncomputable def System.layer (sys : System σ κ ν) (atBound : Bool) : System σ κ ν :=
+@[expose] noncomputable def System.layer (sys : System σ κ ν ρ) (atBound : Bool) : System σ κ ν :=
   { sys with
     expand := sys.visit atBound
     checkAtBound_subset := by cases atBound ; exacts [sys.checkAtBound_subset, fun _ _ h => h] }
@@ -170,7 +186,7 @@ private theorem processWorkQueue.subproof3 {α : Type u} {l : List α} :
 -- Then the proof about the invariant can be extrinsic.
 
 def processWorkQueue
-  {sys : System σ κ ν}
+  {sys : System σ κ ν ρ}
   (atBound : Bool)
   {globalSeen : MapReduceGlobalSeen σₕ Shard numShards}
   (queue : List (MapReduceQueueItem σₕ σ κ))
@@ -185,17 +201,20 @@ def processWorkQueue
     then ⟨v, hl.extend (fun x hx => (h x).mpr (.inl hx)) fun hf => by
       simp [MapReduceSearchContextLocal.hasFinished, BaseSearchContext.hasFinished, hf] at h_finished⟩
     else
-      let v' := v.processState globalSeen item.fingerprint (sys.visit atBound item.state)
+      let v' := if atBound then v.processState globalSeen item.fingerprint (sys.expandAtBound item.state)
+        else v.processState globalSeen item.fingerprint (sys.expand item.state)
       -- CHECK Is this proper tail-recursive?
       processWorkQueue atBound rest
         (by exact processWorkQueue.subproof2 h)
-        <| Subtype.mk v' (MapReduceSearchContextLocal.processState_preserves_invs item hl)
+        <| Subtype.mk v' (by
+          unfold v' ; rw [MapReduceSearchContextLocal.processState_visit]
+          exact MapReduceSearchContextLocal.processState_preserves_invs item hl)
 
 /-- Main worker entry point. Creates a neutral context and processes the work queue.
     This function is called by each parallel task. -/
 def bfsBigStep
   [Monad m]
-  (sys : System σ κ ν)
+  (sys : System σ κ ν ρ)
   (atBound : Bool)
   (globalSeen : MapReduceGlobalSeen σₕ Shard numShards)
   (depth : Nat)

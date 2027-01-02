@@ -7,7 +7,8 @@ public section
 
 namespace Lace
 
-variable {σ κ σₕ ν : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
+variable {σ κ σₕ ν ρ : Type} {T : Type → Type} [fp : StateFingerprint σ σₕ] [LabelTable κ T]
+  [Enumerable ρ (κ × σ)]
 
 -- CHECK inline this later? seems a good target to inline
 /-- Process a single neighbor node during BFS traversal: the `idx`-th successor of the state with
@@ -33,15 +34,18 @@ def SequentialSearchContext.tryExploreNeighbor
 -- @[inline, specialize]
 def SequentialSearchContext.processSuccessors
   (fpSt : σₕ)     -- fingerprint of curr
-  (start : Nat)     -- usually 0
-  (successors : List (κ × σ))
+  (successors : ρ)
   (sctx : SequentialSearchContext σ κ σₕ ν T) : SequentialSearchContext σ κ σₕ ν T :=
-  successors.foldlIdx (start := start) (init := sctx) fun i current_sctx (tr, postState) =>
-    SequentialSearchContext.tryExploreNeighbor fpSt i current_sctx tr postState
+  successors |> Enumerable.foldlIdx (init := sctx)
+    (f := fun i current_sctx (tr, postState) =>
+      SequentialSearchContext.tryExploreNeighbor fpSt i current_sctx tr postState)
+    -- No need to recompute `numSuccessors` below
+    (finish := fun numSuccessors ⟨ctx, stats, log, frontier, size, next⟩ =>
+      ⟨{ ctx with statesFound := ctx.statesFound + numSuccessors }, stats, log, frontier, size, next⟩)
 
 def SequentialSearchContext.processState
   (fpSt : σₕ)
-  (ex : Expansion κ σ ν)
+  (ex : Expansion κ σ ν ρ)
   (sctx : SequentialSearchContext σ κ σₕ ν T)
   -- Depth tracking information computed by caller
   (newFrontierDepth : Nat) :
@@ -56,18 +60,13 @@ def SequentialSearchContext.processState
       currentFrontierDepth := newFrontierDepth
     }, stats, log, frontier, size, next⟩
   | some successfulTransitions =>
-    -- CHECK Is it useful/possible to remove the call to `successfulTransitions.length`?
-    let newStatesFound := ctx'.statesFound + successfulTransitions.length
-    let ctx'' := { ctx' with
-      currentFrontierDepth := newFrontierDepth
-      statesFound := newStatesFound
-    }
-    SequentialSearchContext.processSuccessors fpSt 0 successfulTransitions ⟨ctx'', stats, log, frontier, size, next⟩
+    let ctx'' := { ctx' with currentFrontierDepth := newFrontierDepth }
+    SequentialSearchContext.processSuccessors fpSt successfulTransitions ⟨ctx'', stats, log, frontier, size, next⟩
 
 /-- Perform one step of BFS. -/
 -- @[inline, specialize]
 def SequentialSearchContext.bfsStep
-  (sys : System σ κ ν)
+  (sys : System σ κ ν ρ)
   (opts : SearchOptions)
   (sctx : SequentialSearchContext σ κ σₕ ν T) : SequentialSearchContext σ κ σₕ ν T :=
   let ⟨ctx, stats, log, frontier, size, next⟩ := sctx
@@ -83,29 +82,45 @@ def SequentialSearchContext.bfsStep
   | ⟨fpSt, curr⟩ :: frontier =>
     -- Process curr: add successors to seen, enqueue them, and dequeue curr
     -- processState handles the complete lifecycle of processing a state
-    SequentialSearchContext.processState fpSt (sys.visitAt opts depth curr)
-      ⟨ctx, stats, log, frontier, size - 1, next⟩ depth
+    let sctx := ⟨ctx, stats, log, frontier, size - 1, next⟩
+    if opts.atBound depth then
+      SequentialSearchContext.processState fpSt (sys.expandAtBound curr) sctx depth
+    else
+      SequentialSearchContext.processState fpSt (sys.expand curr) sctx depth
 
 /-! ### The search invariants -/
 
+/-- The search processes a state as `System.visit` gives it, that is, with the transitions as a list. -/
+theorem SequentialSearchContext.processState_visit {sys : System σ κ ν ρ} {atBound : Bool}
+  {sctx : SequentialSearchContext σ κ σₕ ν T} {fpSt : σₕ} {curr : σ} {newFrontierDepth : Nat} :
+  (if atBound then sctx.processState fpSt (sys.expandAtBound curr) newFrontierDepth
+    else sctx.processState fpSt (sys.expand curr) newFrontierDepth) =
+    sctx.processState fpSt (sys.visit atBound curr) newFrontierDepth := by
+  cases atBound
+  · simp only [processState, BaseSearchContext.processState, processSuccessors, Enumerable.foldlIdx_eq,
+      System.visit, Bool.false_eq_true, ite_false]
+    cases (sys.expand curr).violations <;> rfl
+  · rfl
+
 theorem SequentialSearchContext.processSuccessors_add_to_seen
   {sctx : SequentialSearchContext σ κ σₕ ν T}
-  {fpSt start succs} :
-  letI res := sctx.processSuccessors fpSt start succs
+  {fpSt} {succs : List (κ × σ)} :
+  letI res := sctx.processSuccessors fpSt succs
   ∀ l v, (l, v) ∈ succs ∨ fp.view v ∈ sctx.log → (fp.view v) ∈ res.log := by
-  unfold processSuccessors ; dsimp
+  unfold processSuccessors ; dsimp only ; rw [Enumerable.foldlIdx_eq] ; dsimp only [Enumerable.toList]
+  generalize 0 = start
   induction succs generalizing sctx start with
   | nil => simp
   | cons x succs ih =>
     rcases x with ⟨label, postState⟩
     dsimp [processSuccessors, List.foldlIdx]
     intro l v hv
-    apply ih l v
+    apply ih _ l v
     fun_cases tryExploreNeighbor <;> dsimp only at * <;> grind
 
 section Invariants
 
-variable {sys : System σ κ ν} {opts : SearchOptions}
+variable {sys : System σ κ ν ρ} {opts : SearchOptions}
 
 /-- Exploring the successors of the state in transit finishes with it, provided that it has no
 violations and is as deep as the frontier. -/
@@ -116,22 +131,22 @@ theorem SequentialSearchContext.processSuccessors_preserves_invs
   (hinv : sctx.Invariants sys opts (some fpSt) rep dep)
   (hrep : rep fpSt = some curr) (hdep : dep fpSt = depth)
   (h_no_violations : (sys.visitAt opts depth curr).violations = []) :
-  ∃ rep' dep', (sctx.processSuccessors fpSt 0
+  ∃ rep' dep', (sctx.processSuccessors fpSt
     (sys.visitAt opts depth curr).succs).Invariants sys opts none rep' dep' := by
   have h_seen := fun l v h => processSuccessors_add_to_seen (sctx := sctx) (fpSt := fpSt)
-    (start := 0) (succs := (sys.visitAt opts depth curr).succs) l v (.inl h)
-  suffices h : letI res := sctx.processSuccessors fpSt 0 (sys.visitAt opts depth curr).succs
+    (succs := (sys.visitAt opts depth curr).succs) l v (.inl h)
+  suffices h : letI res := sctx.processSuccessors fpSt (sys.visitAt opts depth curr).succs
       ∃ rep' dep', res.Invariants sys opts (some fpSt) rep' dep' ∧ res.base.finished = none ∧
         rep' fpSt = some curr ∧ dep' fpSt = depth ∧ res.base.currentFrontierDepth = depth by
     obtain ⟨rep', dep', hinv, hf, hrep, hdep, hd⟩ := h
     exact ⟨rep', dep', hinv.finish_stateInTransit sys hf hrep (hdep.trans hd.symm)
       (hdep ▸ h_no_violations) (hdep ▸ h_seen)⟩
   clear h_seen h_no_violations
-  unfold processSuccessors ; dsimp
-  rw [List.foldlIdx_eq_foldl_zipIdx, ← List.foldl_attach]
+  unfold processSuccessors ; dsimp only
+  rw [Enumerable.foldlIdx_eq, List.foldlIdx_eq_foldl_zipIdx, ← List.foldl_attach]
   generalize (sys.visitAt opts depth curr).succs.zipIdx.attach = succs
   induction succs generalizing sctx rep dep with
-  | nil => exact ⟨rep, dep, hinv, h_not_finished, hrep, hdep, h_depth⟩
+  | nil => exact ⟨rep, dep, { hinv with }, h_not_finished, hrep, hdep, h_depth⟩
   | cons x succs ih =>
     rcases x with ⟨⟨⟨label, succ⟩, idx⟩, hmem⟩
     dsimp [List.foldl]
@@ -210,11 +225,12 @@ theorem SequentialSearchContext.bfsStep_preserves_invs
           by simp [h_not_finished]⟩ hq.1 hd ‹_›
       all_goals dsimp only [queue] ; try simp only [h_not_finished]
       exacts [by grind, by grind, hcl.extend sys (fun _ _ h => ⟨h, rfl⟩) (by grind)]
+  simp only [bfsStep, processState_visit]
   rcases frontier with _ | ⟨⟨fpSt, curr⟩, frontier⟩
   · rcases next with ⟨_ | ⟨⟨fpSt, curr⟩, next⟩⟩
     · -- the queue is empty, so nothing is pending, and nothing is deeper than the frontier
       refine ⟨rep, dep, hlog, ?_, ?_, ?_, ?_, ?_, hle, ?_, hdr, hbd, hcl.stableClosed_endReason sys ?_ ?_, ?_⟩ <;>
-        simp_all [queue, bfsStep]
+        simp_all [queue]
     · exact h_process fpSt curr next _ #[] _ (by simp) (by simp) (by simp) (by simp_all) (by simp_all) (by simp)
   · exact h_process fpSt curr frontier _ next _ rfl (by simp_all) (Nat.le_refl _) (by simp_all) (by simp_all) hnx
 
@@ -235,7 +251,7 @@ has finished, so the context it returns records why. -/
 def breadthFirstSearchSequential.loop {m : Type → Type}
   [Monad m]
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
-  (sys : System σ κ ν)
+  (sys : System σ κ ν ρ)
   (opts : SearchOptions)
   (updateTimeInterval : Nat)
   [monitor : Monitor κ m (ReportSound σₕ sys opts)]
@@ -270,7 +286,7 @@ partial_fixpoint
 def breadthFirstSearchSequential {m : Type → Type}
   [Monad m]
   [∀ α, Lean.Order.CCPO (m α)] [Lean.Order.MonoBind m]
-  (sys : System σ κ ν)
+  (sys : System σ κ ν ρ)
   (updateTimeInterval : Nat)
   (opts : SearchOptions)
   [monitor : Monitor κ m (ReportSound σₕ sys opts)] :

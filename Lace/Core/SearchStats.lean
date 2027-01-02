@@ -8,7 +8,7 @@ namespace Lace
 
 /-! ## What is proved of the statistics -/
 
-variable {σ κ σₕ ν : Type} [fp : StateFingerprint σ σₕ] {sys : System σ κ ν}
+variable {σ κ σₕ ν ρ : Type} [fp : StateFingerprint σ σₕ] [Enumerable ρ (κ × σ)] {sys : System σ κ ν ρ}
   {look : LogLookup σₕ} {rep : σₕ → Option σ} {dep : σₕ → Nat} {R : σ → σ → Prop}
 
 variable (σₕ sys) in

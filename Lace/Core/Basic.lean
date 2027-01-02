@@ -160,7 +160,8 @@ theorem SearchOptions.atBound_eq_false_iff {opts : SearchOptions} {depth : Nat} 
   unfold atBound ; cases opts.maxDepth <;> simp
 
 /-- What a search with the options `opts` sees of the state `s` at `depth`. -/
-abbrev System.visitAt (sys : System σ κ ν) (opts : SearchOptions) (depth : Nat) (s : σ) : Expansion κ σ ν :=
+noncomputable abbrev System.visitAt [Enumerable ρ (κ × σ)] (sys : System σ κ ν ρ) (opts : SearchOptions) (depth : Nat)
+    (s : σ) : Expansion κ σ ν (List (κ × σ)) :=
   sys.visit (opts.atBound depth) s
 
 /-- Why a search ended. -/
@@ -189,7 +190,7 @@ structure BaseSearchContext (σₕ ν : Type) where
 
 namespace BaseSearchContext
 
-variable {σ κ σₕ ν : Type}
+variable {σ κ σₕ ν ρ : Type}
 
 @[inline]
 def hasFinished (ctx : BaseSearchContext σₕ ν) : Bool := ctx.finished.isSome
@@ -216,8 +217,8 @@ def stats {T : Type → Type} [LabelTable κ T] (ctx : BaseSearchContext σₕ �
 
 /-- Process the state with fingerprint `fpSt`, given its expansion: finish at its first violation if
 there is any, and otherwise return its successors. -/
-def processState (fpSt : σₕ) (ex : Expansion κ σ ν) (ctx : BaseSearchContext σₕ ν) :
-    BaseSearchContext σₕ ν × Option (List (κ × σ)) :=
+def processState (fpSt : σₕ) (ex : Expansion κ σ ν ρ) (ctx : BaseSearchContext σₕ ν) :
+    BaseSearchContext σₕ ν × Option ρ :=
   match ex.violations with
   | v :: _ => ({ ctx with finished := some (.foundViolation fpSt v) }, none)
   | [] => (ctx, some ex.succs)

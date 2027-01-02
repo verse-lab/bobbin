@@ -19,7 +19,7 @@ inductive Result (σ κ σₕ ν : Type) where
   | cancelled
 deriving Inhabited, Repr
 
-variable {σ κ σₕ ν : Type} (sys : System σ κ ν) [fp : StateFingerprint σ σₕ]
+variable {σ κ σₕ ν ρ : Type} [Enumerable ρ (κ × σ)] (sys : System σ κ ν ρ) [fp : StateFingerprint σ σₕ]
 
 /-- A reported violation has a valid trace ending at a state with that violation. If the fingerprint
 satisfies `System.ViewWithin`, which it does if it is injective on the reachable states, there is
@@ -95,7 +95,7 @@ theorem searchResult_sound
         hv' (h_closed.violations_eq_nil h_log (h_view.mono fun _ h => h.reachable) _ ⟨t', ht', hlt, rfl⟩)
     · rw [recoverTrace_length sys h_log, recoverTrace_lastState sys h_log hs]
       refine ⟨h_bound bound hb, fun heq => ?_⟩
-      simpa [System.visit, System.visit.last, SearchOptions.atBound, hb, heq] using hv
+      simpa [System.visit, System.expandAtBound, SearchOptions.atBound, hb, heq] using hv
   · rename_i bound hf ; rw [hf] at h_closed ; obtain ⟨h_bound, -, -, h_closed⟩ := h_closed
     have h_below : ClosedOn sys rep dep (dep · < bound) := h_closed.extend sys (fun _ _ h => ⟨h, rfl⟩)
       fun x s hs hlt => ⟨hs, trivial, by grind [SearchOptions.atBound_eq_false_iff]⟩
