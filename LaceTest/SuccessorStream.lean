@@ -6,7 +6,8 @@ public meta section
 
 /-!
 A system can give the successors of a state as anything that is `Enumerable`. The search then has the
-same result, with the same trace or statistics, as with a list of the same successors.
+same result, with the same trace or statistics, as with a list of the same successors. `Steps` is an
+example of a type that computes them one after the other.
 -/
 
 open Lace
@@ -29,11 +30,29 @@ structure Steps (n : Nat) where
 def step (n s l : Nat) : Option (Nat × Nat) :=
   if s + l + 1 ≤ n then some (l, s + l + 1) else none
 
-/-- An instance of Lace's own class. -/
+/-- Go through the transitions with the labels `ls` as `List.loop` does, but compute each one only
+when `f` is done with the one before. `@[specialize]` lets Lean compile the search into the loop. -/
+@[specialize] def Steps.loop {β γ : Type} (n s : Nat) (f : Nat → Nat × Nat → β → ForInStep β)
+    (finish : Nat → β → γ) : (ls : List Nat) → Nat → β → γ
+  | [], i, b => finish i b
+  | l :: ls, i, b =>
+    match step n s l with
+    | none => loop n s f finish ls i b
+    | some t =>
+      match f i t b with
+      | .done b => finish (i + 1) b
+      | .yield b => loop n s f finish ls (i + 1) b
+
+theorem Steps.loop_eq {β γ : Type} (n s : Nat) (f : Nat → Nat × Nat → β → ForInStep β)
+    (finish : Nat → β → γ) (ls : List Nat) (i : Nat) (b : β) :
+    loop n s f finish ls i b = List.loop f finish (ls.filterMap (step n s)) i b := by
+  fun_induction loop <;> simp_all [List.loop]
+
+/-- An instance of Lace's own class, which computes one transition after the other. -/
 instance (n : Nat) : Enumerable (Steps n) (Nat × Nat) where
-  loop c b f finish := List.loop f finish ((List.range 3).filterMap (step n c.s)) 0 b
+  loop c b f finish := Steps.loop n c.s f finish (List.range 3) 0 b
   toList c := (List.range 3).filterMap (step n c.s)
-  loop_eq _ _ _ _ := rfl
+  loop_eq _ _ _ _ := Steps.loop_eq ..
 
 /-- The counter from `0`. The state `n` has a violation. -/
 def counter {ρ : Type} (n : Nat) (succs : Nat → ρ) : System Nat Nat String ρ where

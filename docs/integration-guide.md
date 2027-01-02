@@ -25,7 +25,7 @@ Then `import Lace`. A `module` that runs a search while Lean checks the file, fo
 | Feature that your evaluator does not support | A violation, like an evaluation error in the example. |
 | State constraint | Drop the states outside it from `initStates` and `succs`. Tell your users whether dropped states are still checked, and whether a state that loses all its successors is a deadlock. |
 | Constants, assumptions | Fill them in and check them before you build the `System`. |
-| Very many successors of one state | `succs` need not be a `List`. For a type of your own, write an instance of [`Enumerable`](../Lace/Util/Enumerable.lean) whose loop computes one successor after the other, so that they are never all in memory. Note that this might gain nothing if you have to compute them all to fill `violations`, which the search looks at first. |
+| Very many successors of one state | `succs` need not be a `List`. For a type of your own, write an instance of [`Enumerable`](../Lace/Util/Enumerable.lean) whose loop computes one successor after the other, as in [SuccessorStream.lean](../LaceTest/SuccessorStream.lean), so that they are never all in memory. Note that this might gain nothing if you have to compute them all to fill `violations`, which the search looks at first. |
 
 ## What to watch
 
