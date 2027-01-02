@@ -50,6 +50,15 @@ A reported violation is real in both cases, and its trace is a shortest one unle
 
 If `σ` is `Nat` itself, then `σₕ := Nat` selects the hash. Add `(fp := .mk)` to use the state.
 
+## Progress and stopping
+
+Your [`Monitor`](../Lace/Core/Monitor.lean) shows the progress and can stop the search. [what-to-expect.md](what-to-expect.md#watching-and-stopping-a-search) says when the search calls its functions.
+
+- **The search waits for these functions.** They run in the thread that started it, so keep them short.
+- **An exception in one of them ends the search** without a result.
+- **To stop the sequential search sooner, let its clock run faster.** With `now := return 60 * (← IO.monoMsNow)`, it asks `shouldStop` once a second.
+- **To give up at once, call `IO.Process.exit`.** `shouldStop` ends a parallel search only between two depths. Suppose `main` runs the search in a task and stops waiting for it after ten minutes. If `main` just returns at that point, the program goes on until the search is over. Before Lean 4.38, it can even [hang for ever](https://github.com/leanprover/lean4/issues/16815) if the search is parallel.
+
 ## What Lace does not do
 
 - **Liveness and fairness.** Lace checks states, not infinite executions. [Lasso](https://github.com/verse-lab/Lasso), a verified LTL model checker in Lean, checks those.

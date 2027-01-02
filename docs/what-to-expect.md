@@ -125,7 +125,7 @@ The search calls the functions of your [`Monitor`](../Lace/Core/Monitor.lean) at
 | `onViolation` | When a violation has ended the search | The same |
 | `onFinished` | Once, after the last report. It can tell you [how well the states are spread](about-fingerprint.md#how-to-find-out) over the maps. | The same |
 
-- **Stopping takes a while.** The parallel search always finishes the depth it is at, however long that takes. To stop the sequential search sooner, let its clock run faster. With `now := return 60 * (← IO.monoMsNow)`, it asks once a second.
-- **The search waits for your functions.** They run in the thread that started it, so keep them short.
+- **Stopping takes a while.** The parallel search always finishes the depth it is at, however long that takes.
 - **A violation comes first.** If a violation and a request to stop meet, the result is `foundViolation`.
-- **An exception in one of them ends the search** without a result.
+
+When you write these functions, or want to stop sooner, see the [integration guide](integration-guide.md#progress-and-stopping).
