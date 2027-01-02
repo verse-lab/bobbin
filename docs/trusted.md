@@ -6,11 +6,11 @@ Every reported violation comes with a valid trace from an initial state to one t
 
 Lace also proves [properties of `distinctStates`, `queue` and `depth`](specifying-the-search.md#the-statistics) in every report, and [termination](specifying-the-search.md#termination) for searches with a depth bound or finitely many reachable fingerprints.
 
-This covers the sequential and the parallel search, with any number of workers and in whatever order they finish, any `MapShard` instance for the seen set, any `Monitor`, and any `MonadTaskSpawn` instance for starting the workers. The proofs use only Lean's standard axioms `propext`, `Classical.choice` and `Quot.sound` (see [Axioms.lean](../LaceTest/Axioms.lean)).
+This covers the sequential and the parallel search, with any number of workers and in whatever order they finish, any type of successors with an `Enumerable` instance, any `MapShard` instance for the seen set, any `Monitor`, and any `MonadTaskSpawn` instance for starting the workers. The proofs use only Lean's standard axioms `propext`, `Classical.choice` and `Quot.sound` (see [Axioms.lean](../LaceTest/Axioms.lean)).
 
 ## Up to you
 
-- **The system.** The guarantees are about the `System` you supply. What they say about the model you have in mind depends on how faithfully `initStates` and `expand` capture it, and, for a search with a depth bound, `checkAtBound`.
+- **The system.** The guarantees are about the `System` you supply. What they say about the model you have in mind depends on how faithfully `initStates` and `expand` capture it, and, for a search with a depth bound, `checkAtBound`. If the successors have a type of your own, the guarantees are about those that its [`Enumerable`](../Lace/Util/Enumerable.lean) instance lists in `toList`. The instance has to prove that the search goes through the same ones.
 - **The fingerprint.** If two reachable states share a fingerprint, the search counts them as one, and may miss a violation or a shorter trace to one. So without a proof of [the condition](specifying-the-search.md#the-condition-on-the-fingerprint), a `normal` result only means that the search found no violation. This includes the hashes of `StateFingerprint.ofHash` and `StateFingerprint.ofHashNat`.
 - **Foreign code.** If `expand` or an instance you pass runs code behind `extern` or `implemented_by`, that code has to agree with its Lean definition and be safe to call from several threads at once.
 

@@ -39,7 +39,8 @@ a state and lists what is wrong with it. A `Model` is already close to that, sin
 Lean functions. In a frontend whose models are syntax trees, `expand` calls the evaluator.
 
 The types are up to the frontend: `σ` for states, `κ` for the labels of steps, here the names of the
-actions, and `ν` for what can be wrong, here a `Problem`.
+actions, and `ν` for what can be wrong, here a `Problem`. The successors are a `List` by default. In
+`System σ κ ν ρ` they are a `ρ`, any type with an `Enumerable` instance, such as `Array (κ × σ)`.
 
 Lace reports what is in the list of violations, and nothing else. It accepts a state without
 successors, so a deadlock is in the list only because `toSystem` puts it there. An evaluation error
